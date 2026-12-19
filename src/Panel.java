@@ -391,17 +391,19 @@ class Panel extends Screen {
     double dt = (now - frame) / 1e9;
     frame = now;
     step = 1 - Math.exp(-dt * 17);
-    double a = Math.min(1, (now - start) / 3e8);
+    double a = Math.min(1, (now - start) / (1e9 * Math.max(.05, num("fade", .3))));
     alpha = a * a * (3 - 2 * a);
     if (end != 0) {
-      double v = Math.min(1, (now - end) / 3e8);
+      double v = Math.min(1, (now - end) / (1e9 * Math.max(.05, num("fade", .3))));
       alpha *= 1 - v * v * (3 - 2 * v);
       if (v >= 1) {
         client.setScreen(parent);
         return;
       }
     }
-    theme = Math.max(0, Math.min(1, theme + (dark ? 1 : -1) * dt / .30));
+    theme =
+        Math.max(
+            0, Math.min(1, theme + (dark ? 1 : -1) * dt / Math.max(.05, num("transition", .3))));
     mx = (int) (mouseX / scale);
     my = (int) (mouseY / scale);
     g = ctx;
@@ -412,7 +414,7 @@ class Panel extends Screen {
     card = color(0xffffff, 0x252c34);
     raised = color(0xdce7f7, 0x414e5e);
     edge = color(0xcdd6e2, 0x414a54);
-    accent = color(0x3676d5, 0x639ffd);
+    accent = color(colors[palette()][0], colors[palette()][1]);
     bg = color(0xedf1f6, 0x151b20);
     var m = g.getMatrices();
     m.push();
@@ -446,6 +448,7 @@ class Panel extends Screen {
           27,
           () -> {
             page = id;
+            until = 0;
             listen = scroll = 0;
             input();
           });
@@ -466,22 +469,29 @@ class Panel extends Screen {
           scroll = 0;
           category = 0;
         });
-    title(headings[page], 148, 24, 1.82f);
+    int headingX = page == 0 ? 148 : 148 + Math.max(0, W - 974) / 2;
+    title(headings[page], headingX, 24, 1.82f);
     text(
         new String[] {
               "クライアントの機能（Mod）を管理します",
-              "表示と起動時のテーマ",
-              "操作と起動設定",
-              "複数の操作は ; で区切れます",
-              "アカウント切替   /   F8 で本体に戻る   ·   追加接続は同一 JVM",
-              "Minecraft 1.20.4  /  Fabric"
+              "メニューの配色と動き、ゲーム画面の残像を調整します",
+              "起動時のモードとメニューの操作を設定します",
+              "よく使う操作やコマンドをひとつのキーにまとめます",
+              "同じウィンドウでアカウントを切り替え、サブに作業を依頼します",
+              "バージョンと実行環境、よく使うコマンドを確認できます"
             }
             [page],
-        148,
+        headingX,
         51,
         muted);
-    if (page == 0) modules();
-    else other();
+    if (page == 0) {
+      modules();
+      if (System.nanoTime() < until) {
+        int w = Ui.width(notice, 8.6f, false) + 32;
+        round((W - w) / 2, H - 41, w, 28, 7, ink);
+        center(notice, (W - w) / 2, H - 32, w, bg);
+      }
+    } else other();
     m.pop();
   }
 
@@ -618,140 +628,455 @@ class Panel extends Screen {
     return "未設定";
   }
 
+  int left = 147, right, lw, rw;
+  String notice = "";
+  long until;
+
+  void note(String s) {
+    notice = s;
+    until = System.nanoTime() + 2400000000L;
+  }
+
+  String fit(String s, int w) {
+    if (Ui.width(s, 8.6f, false) <= w) return s;
+    int lo = 0, hi = s.length();
+    while (lo + 1 < hi) {
+      int m = (lo + hi) / 2;
+      if (Ui.width(s.substring(0, m) + "…", 8.6f, false) <= w) lo = m;
+      else hi = m;
+    }
+    return s.substring(0, lo) + "…";
+  }
+
+  void center(String s, int x, int y, int w, int c) {
+    text(s, x + (w - Ui.width(s, 8.6f, false)) / 2, y, c);
+  }
+
+  void panel(int x, int y, int w, int h, String name) {
+    round(x, y, w, h, 8, card);
+    title(name, x + 15, y + 14, 1.12f);
+  }
+
+  void pill(String s, int x, int y, int w) {
+    round(x, y, w, 19, 9, mix(card, accent, .15));
+    center(s, x, y + 5, w, color(0x225385, 0xbcd6ff));
+  }
+
+  void action(String s, int x, int y, int w, boolean primary, Runnable a) {
+    boolean hot = over(x, y, w, 24);
+    int fill = primary ? accent : mix(card, raised, .68);
+    round(x, y, w, 24, 5, hot ? mix(fill, primary ? 0xffffff : accent, .18) : fill);
+    center(s, x, y + 8, w, primary ? color(0xffffff, 0x101926) : ink);
+    hit(x, y, w, 24, a);
+  }
+
+  void row(String name, String description, int x, int y) {
+    title(name, x, y, 1);
+    text(description, x, y + 16, muted);
+  }
+
+  void badgeIcon(int id, int x, int y) {
+    round(x, y, 30, 30, 7, mix(card, accent, .14));
+    symbol(x + 7, y + 7, id);
+  }
+
+  void logo(int x, int y, int size) {
+    if (Ui.logo == null) return;
+    com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+    com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
+    com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1, 1, 1, (float) alpha);
+    g.drawTexture(Ui.logo, x, y, size, size, 0f, 0f, 256, 256, 256, 256);
+    com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1, 1, 1, 1);
+    com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+  }
+
   void other() {
-    int x = 165;
-    round(147, 75, W - 164, H - 94, 8, card);
+    int total = Math.min(W - 164, 810);
+    left = 147 + (W - 164 - total) / 2;
+    rw = Math.round(total * .435f);
+    lw = total - rw - 10;
+    right = left + lw + 10;
     limit = 0;
     switch (page) {
-      case 1, 2 -> {
-        text("起動時に Advanced を使う", x, 101, ink);
-        toggle("startup", x + 240, 97, flag("startup"), () -> flip("startup"));
-        text("Standard では通常機能だけが動作します", x, 127, muted);
-        button(
-            listen == 1 ? "キーを押して変更…" : "メニューキー   " + keyName(menu()),
-            x,
-            159,
-            220,
-            true,
-            () -> listen = 1);
-        text("現在のモードは左下で切り替えられます", x, 205, muted);
-        if (page == 1) {
-          slider("Motion Blur", "Motion Blur", x, 244, 245, .05, .85, .32);
-          toggle("blur", x + 273, 252, on("Motion Blur"), () -> flip("on.Motion Blur"));
-        }
+      case 1 -> appearance();
+      case 2 -> settings();
+      case 3 -> bindings();
+      case 4 -> accounts();
+      case 5 -> about();
+    }
+    if (System.nanoTime() < until) {
+      int w = Ui.width(notice, 8.6f, false) + 32, x = left + (total - w) / 2;
+      round(x, H - 41, w, 28, 7, ink);
+      center(notice, x, H - 32, w, bg);
+    }
+  }
+
+  final int[][] colors = {
+    {0x3676d5, 0x639ffd},
+    {0x097d75, 0x54d1be},
+    {0x427a2d, 0x9ad479},
+    {0xb95816, 0xffb363},
+    {0xb83e63, 0xff91a9},
+    {0x605dcc, 0xafa6ff}
+  };
+
+  int palette() {
+    return Math.max(0, Math.min(colors.length - 1, (int) num("palette", 0)));
+  }
+
+  void appearance() {
+    int x = left + 15, r = right + 15, w = lw - 30, b = rw - 30;
+    panel(left, 73, lw, 130, "アクセントカラー");
+    String[] names = {"ブルー", "ミント", "リーフ", "アンバー", "ローズ", "ラベンダー"};
+    pill(names[palette()], left + lw - 82, 83, 68);
+    text("選択枠やスイッチの色を変更します", x, 109, muted);
+    for (int i = 0; i < colors.length; i++) {
+      int j = i, u = x + i * (w - 34) / 5, c = color(colors[i][0], colors[i][1]);
+      round(u, 140, 34, 34, 17, i == palette() ? ink : over(u, 140, 34, 34) ? edge : card);
+      round(u + 2, 142, 30, 30, 15, card);
+      round(u + 4, 144, 26, 26, 13, c);
+      if (i == palette()) {
+        line(u + 12, 157, u + 16, 161, bg);
+        line(u + 16, 161, u + 23, 153, bg);
       }
-      case 3 -> {
-        drawField(x, 95, 350);
-        button(
-            listen == 2 ? "キーを押す" : "割り当て",
-            x + 360,
-            95,
-            100,
-            true,
-            () -> {
-              field.setFocused(false);
-              listen = 2;
-            });
-        text("例   *toggle Fly,Speed;*on ESP     /home はサーバーに送信", x, 133, muted);
-        var keys =
-            cfg.stringPropertyNames().stream().filter(k -> k.startsWith("key.")).sorted().toList();
-        limit = Math.max(0, keys.size() - (H - 190) / 28);
-        scroll = Math.min(scroll, limit);
-        for (int i = scroll; i < keys.size() && i < scroll + (H - 190) / 28; i++) {
-          String k = keys.get(i);
-          int y = 155 + (i - scroll) * 28;
-          text(keyName(Integer.parseInt(k.substring(4))), x, y + 8, ink);
-          text(textRenderer.trimToWidth(cfg.getProperty(k), 285), x + 80, y + 8, muted);
-          button("削除", x + 380, y, 70, false, () -> cfg.remove(k));
-        }
-      }
-      case 4 -> {
-        text("外部連携", x, 97, ink);
-        toggle("link", x + 90, 93, Alt.linked(), () -> flip("link"));
-        text("AuthMe 自動登録・ログイン", x + 165, 97, ink);
-        toggle("auth", x + 314, 93, flag("auth"), () -> flip("auth"));
-        text("専用パスワードは .yuru-client に平文保存。信頼できる環境でのみ有効化", x, 117, muted);
-        drawField(x, 137, 290);
-        text("サブ追加はオフライン名を使用", x + 298, 145, muted);
-        String[] labels = {"切り替え", "同じ鯖へ", "サブ追加", "Baritone"};
-        for (int j = 0; j < 4; j++) {
-          int k = j;
-          button(
-              labels[j],
-              x + j * 104,
-              169,
-              100,
-              true,
-              () ->
-                  run(
-                      new String[] {"*change ", "*join ", "*offline ", "*bot "}[k]
-                          + field.getText()));
-        }
-        text(textRenderer.trimToWidth(Alt.status, 490), x, 205, accent);
-        String[] actions = {"採掘開始", "一時停止", "再開", "停止", "状態", "全員停止"};
-        String[] cmds = {
-          "mine diamond_ore deepslate_diamond_ore", "pause", "resume", "stop", "status", "stop"
-        };
-        for (int i = 0; i < actions.length; i++) {
-          int idx = i;
-          button(
-              actions[i],
-              x + i * 79,
-              220,
-              75,
-              idx == 0,
-              () -> {
-                String user = idx == 5 ? "all" : field.getText().strip().split(" ", 2)[0];
-                if (user.isEmpty()) {
-                  Alt.status = "先にアカウントを選択";
-                  return;
-                }
-                run("*bot " + user + " " + cmds[idx]);
-              });
-        }
-        int y = 246;
-        limit = Math.max(0, Alt.peers.size() - (H - 275) / 26);
-        scroll = Math.min(scroll, limit);
-        int skip = scroll;
-        for (var entry : Alt.peers.entrySet()) {
-          if (skip-- > 0) continue;
-          if (y > H - 51) break;
-          String n = entry.getKey();
-          button(n, x, y, 122, false, () -> field.setText(n));
-          text(
-              textRenderer.trimToWidth(
-                  entry.getValue().isEmpty() && !Accounts.slots.containsKey(n)
-                      ? "待機中"
-                      : Jobs.states.getOrDefault(n, entry.getValue()),
-                  213),
-              x + 135,
-              y + 8,
-              muted);
-          boolean managed = Accounts.slots.containsKey(n);
-          boolean selected = managed && Accounts.slots.get(n) == Accounts.active;
-          button(selected ? "操作中" : "操作する", x + 354, y, 65, !selected, () -> run("*change " + n));
-          if (managed && Accounts.slots.get(n) != Accounts.root)
-            button("退出", x + 423, y, 46, false, () -> run("*leave " + n));
-          y += 26;
-        }
-      }
-      case 5 -> {
-        title("Yuru Client   0.4.2", x, 102, 1.45f);
-        String[] lines = {
-          "*toggle Fly,Speed     複数モジュールの切り替え",
-          "*money balance     残高スコアの名前を指定",
-          "*change 名前     同じ画面で操作  /  F8 で戻る",
-          "*bot 名前 mine diamond_ore     Baritone に指示",
-          "* で始まる入力はローカルで処理します",
-          "設定ファイル   config/yuru.properties"
-        };
-        int lineY = 150;
-        for (String line : lines) {
-          if (!dark && (line.startsWith("*change") || line.startsWith("*bot"))) continue;
-          text(line, x, lineY, muted);
-          lineY += 27;
-        }
-      }
+      hit(u, 140, 34, 34, () -> put("v.palette", j));
+    }
+    panel(left, 213, lw, 127, "アニメーション");
+    slider("fade", "メニューのフェード時間（秒）", x, 252, w, .05, .6, .3);
+    slider("transition", "モードの切り替え時間（秒）", x, 296, w, .05, .6, .3);
+    action(
+        "外観を初期値に戻す",
+        left,
+        352,
+        lw,
+        false,
+        () -> {
+          for (String k : new String[] {"palette", "fade", "transition", "Motion Blur"})
+            cfg.remove("v." + k);
+          cfg.remove("on.Motion Blur");
+          note("外観を初期値に戻しました");
+        });
+    panel(right, 73, rw, 174, "プレビュー");
+    pill(dark ? "Advanced" : "Standard", right + rw - 83, 83, 69);
+    round(r, 111, b, 120, 6, bg);
+    for (int i = 0; i < 2; i++) {
+      int y = 121 + i * 51;
+      String n = i == 0 ? "Fullbright" : "Zoom";
+      round(r + 9, y, b - 18, 47, 6, i == 0 ? accent : card);
+      round(r + 10, y + 1, b - 20, 45, 5, i == 0 ? mix(card, accent, .11) : card);
+      moduleIcon(r + 19, y + 15, mods.get(n));
+      row(n, mods.get(n).desc(), r + 44, y + 10);
+      round(r + b - 48, y + 16, 28, 15, 7, i == 0 ? accent : edge);
+      round(r + b - (i == 0 ? 33 : 46), y + 18, 11, 11, 5, 0xffffff);
+    }
+    panel(right, 257, rw, 119, "Motion Blur");
+    toggle("blur", right + rw - 44, 269, on("Motion Blur"), () -> flip("on.Motion Blur"));
+    text("直前のフレームを重ねて残像を作ります", r, 294, muted);
+    slider("Motion Blur", "残像の強さ", r, 326, b, .05, .85, .32);
+  }
+
+  void settings() {
+    int x = left + 15, r = right + 15, w = lw - 30, b = rw - 30;
+    panel(left, 73, lw, 155, "起動モード");
+    text("次回の起動時に使用するモードを選択", x, 109, muted);
+    for (int i = 0; i < 2; i++) {
+      boolean adv = i == 1, chosen = flag("startup") == adv;
+      int u = x + i * ((w + 8) / 2), d = (w - 8) / 2;
+      round(u, 134, d, 77, 6, chosen ? accent : over(u, 134, d, 77) ? muted : edge);
+      round(u + 1, 135, d - 2, 75, 5, adv ? 0x1b222b : 0xeef3fa);
+      int fg = adv ? 0xf0f5ff : 0x1e2b39;
+      round(u + 12, 146, 12, 12, 6, chosen ? accent : 0x95a2b3);
+      round(u + 15, 149, 6, 6, 3, chosen ? 0xffffff : adv ? 0x1b222b : 0xeef3fa);
+      Ui.draw(g, adv ? "Advanced" : "Standard", u + 12, 167, tint(fg), 11, true);
+      text(adv ? "拡張機能を含む" : "通常機能のみ", u + 12, 187, fg);
+      hit(u, 134, d, 77, () -> put("startup", adv));
+    }
+    panel(left, 238, lw, 139, "メニュー操作");
+    row("メニューの開閉", "ボタンを押してからキーを入力", x, 280);
+    action(
+        listen == 1 ? "キーを入力…" : fit(keyName(menu()), 88),
+        left + lw - 116,
+        281,
+        101,
+        true,
+        () -> listen = 1);
+    box(x, 321, w, 1, edge);
+    action("Delete に戻す", x, 337, 106, false, () -> assign(261, 1));
+    text("Esc で入力をキャンセル", x + 120, 345, muted);
+    panel(right, 73, rw, 168, "操作ガイド");
+    String[] keys = {"Esc", "Enter", "F8"};
+    String[] tips = {"入力を解除 / メニューを閉じる", "テキストの入力を終了", "サブから本体に戻る"};
+    for (int i = 0; i < (dark ? 3 : 2); i++) {
+      int y = 114 + i * 39;
+      round(r, y, 46, 23, 5, raised);
+      center(keys[i], r, y + 7, 46, ink);
+      text(tips[i], r + 56, y + 7, muted);
+    }
+    if (!dark) text("左下のスイッチでモードを変更", r, 198, muted);
+    panel(right, 251, rw, 126, "設定ファイル");
+    text("メニューを閉じると自動保存されます", r, 288, muted);
+    text("config/yuru.properties", r, 309, ink);
+    action("保存先のパスをコピー", r, 337, b, false, () -> copy(path.toAbsolutePath().toString()));
+  }
+
+  void copy(String s) {
+    client.keyboard.setClipboard(s);
+    note("クリップボードにコピーしました");
+  }
+
+  boolean serverMacro(String s) {
+    return Arrays.stream(s.split(";")).anyMatch(t -> t.strip().startsWith("/"));
+  }
+
+  boolean validMacro(String s) {
+    return Arrays.stream(s.split(";", -1))
+        .allMatch(
+            t ->
+                t.strip().length() > 1 && (t.strip().startsWith("*") || t.strip().startsWith("/")));
+  }
+
+  void assign(int k, int kind) {
+    if (k < 0 || k == 256) return;
+    if (k == 297 || kind != 1 && k == menu()) {
+      note("このキーは予約されています");
+      return;
+    }
+    String cmd = kind == 3 ? "*toggle " + selected.name() : field.getText().strip();
+    if (cfg.containsKey("key." + k) && (kind == 1 || !cmd.equals(cfg.getProperty("key." + k)))) {
+      note("使用中のキーです。Keybinds から解除できます");
+      return;
+    }
+    if (kind == 1) put("v.menu", k);
+    else if (validMacro(cmd)) {
+      put("key." + k, cmd);
+      if (kind == 2) field.setText("");
+    } else {
+      note("操作は * または / で始めてください");
+      return;
+    }
+    note(keyName(k) + " に設定しました");
+  }
+
+  void bindings() {
+    int x = left + 15, r = right + 15, w = lw - 30, b = rw - 30;
+    panel(left, 73, lw, 140, "新しい割り当て");
+    drawField(x, 110, w);
+    String cmd = field.getText().strip();
+    boolean remote = serverMacro(cmd);
+    text(
+        remote ? "サーバー送信を含みます" : "* はローカルコマンド", x, 151, remote ? color(0x944307, 0xffbf79) : muted);
+    action(
+        listen == 2 ? "キーを入力…" : "キーを指定",
+        left + lw - 118,
+        143,
+        103,
+        true,
+        () -> {
+          if (validMacro(field.getText())) listen = 2;
+          else note("操作を入力するか、右の例を選択してください");
+        });
+    text(listen == 2 ? "Esc でキャンセル" : "複数の操作は ; で区切ります", x, 184, muted);
+    var keys =
+        cfg.stringPropertyNames().stream()
+            .filter(k -> k.matches("key[.][0-9]{1,3}"))
+            .sorted()
+            .toList();
+    int bottom = Math.max(378, H - 32);
+    panel(left, 223, lw, bottom - 223, "登録済み");
+    pill(keys.size() + " 件", left + lw - 67, 233, 52);
+    int count = (bottom - 266) / 33;
+    limit = Math.max(0, keys.size() - count);
+    scroll = Math.min(scroll, limit);
+    if (keys.isEmpty()) {
+      badgeIcon(3, left + lw / 2 - 15, 270);
+      center("まだキーが登録されていません", left, 313, lw, ink);
+      center("上の入力欄から最初の操作を追加", left, 333, lw, muted);
+    }
+    for (int i = scroll; i < Math.min(keys.size(), scroll + count); i++) {
+      String k = keys.get(i), v = cfg.getProperty(k);
+      int y = 261 + 33 * (i - scroll);
+      round(x, y, 58, 24, 4, raised);
+      center(fit(keyName(Integer.parseInt(k.substring(4))), 50), x, y + 8, 58, ink);
+      text(fit(v, w - 124), x + 66, y + 8, serverMacro(v) ? color(0x914300, 0xffbd76) : ink);
+      hit(x, y, w - 54, 24, () -> field.setText(v));
+      action("解除", left + lw - 63, y, 48, false, () -> cfg.remove(k));
+    }
+    panel(right, 73, rw, 189, "入力例");
+    text("選択すると入力欄に反映されます", r, 108, muted);
+    String[] examples = {
+      dark ? "*toggle Fly,Speed" : "*toggle Zoom,Fullbright", "*on Zoom;*off Sprint", "/home"
+    };
+    for (int i = 0; i < 3; i++) {
+      String s = examples[i];
+      int y = 130 + i * 40;
+      round(r, y, b, 33, 5, over(r, y, b, 33) ? raised : bg);
+      text(s, r + 10, y + 12, ink);
+      text(i == 2 ? "送信" : "挿入", r + b - 31, y + 12, i == 2 ? color(0x914300, 0xffbd76) : muted);
+      hit(r, y, b, 33, () -> field.setText(s));
+    }
+    panel(right, 272, rw, 106, "コマンドの種類");
+    pill("*", r, 309, 30);
+    text("自分のクライアント内で実行", r + 40, 314, ink);
+    pill("/", r, 339, 30);
+    text("サーバーにコマンドを送信", r + 40, 344, ink);
+  }
+
+  void accounts() {
+    int x = left + 15, r = right + 15, w = lw - 30, b = rw - 30;
+    panel(left, 73, lw, 118, "アカウント");
+    pill("F8   本体に戻る", left + lw - 107, 83, 92);
+    drawField(x, 110, w);
+    String value = field.getText().strip(), user = value.split(" ", 2)[0];
+    int third = (w - 12) / 3;
+    String[] names = {"サブ追加", "切り替え", "同じ鯖へ"};
+    for (int i = 0; i < 3; i++) {
+      String cmd = new String[] {"*offline ", "*change ", "*join "}[i];
+      action(
+          names[i],
+          x + i * (third + 6),
+          148,
+          third,
+          i == 0,
+          () -> {
+            if (!user.matches("[a-zA-Z0-9_]{1,16}")) note("アカウント名を入力してください");
+            else run(cmd + user);
+          });
+    }
+    int bottom = Math.max(388, H - 25);
+    panel(left, 201, lw, bottom - 201, "アカウント一覧");
+    pill(Alt.peers.size() + " 件", left + lw - 68, 211, 53);
+    int count = (bottom - 267) / 40;
+    limit = Math.max(0, Alt.peers.size() - count);
+    scroll = Math.min(scroll, limit);
+    if (Alt.peers.isEmpty()) {
+      badgeIcon(4, left + lw / 2 - 15, 245);
+      center("接続中のサブはありません", left, 287, lw, ink);
+      center("オフライン名を入力して「サブ追加」を選択", left, 307, lw, muted);
+      center("同じウィンドウ内で操作を切り替えられます", left, 324, lw, muted);
+    }
+    int index = 0;
+    for (var e : Alt.peers.entrySet()) {
+      if (index++ < scroll) continue;
+      if (index > scroll + count) break;
+      String n = e.getKey();
+      int y = 238 + 40 * (index - scroll - 1);
+      boolean managed = Accounts.slots.containsKey(n),
+          active = managed && Accounts.slots.get(n) == Accounts.active;
+      round(x, y, w, 36, 5, n.equalsIgnoreCase(user) || over(x, y, w, 36) ? raised : bg);
+      title(fit(n, w - 136), x + 8, y + 5, .96f);
+      text(
+          fit(Jobs.states.getOrDefault(n, e.getValue().isEmpty() ? "待機中" : e.getValue()), w - 136),
+          x + 8,
+          y + 20,
+          muted);
+      hit(x, y, w, 36, () -> field.setText(n));
+      action(
+          active ? "操作中" : "操作する",
+          x + w - 121,
+          y + 6,
+          64,
+          !active,
+          () -> {
+            if (!active) run("*change " + n);
+          });
+      if (managed && Accounts.slots.get(n) != Accounts.root)
+        action("退出", x + w - 52, y + 6, 46, false, () -> run("*leave " + n));
+    }
+    text(fit(Alt.status.isBlank() ? "一覧の名前を選ぶと操作対象に設定されます" : Alt.status, w), x, bottom - 22, muted);
+    panel(right, 73, rw, 170, "Baritone");
+    pill(user.isEmpty() ? "対象未選択" : fit(user, 90), right + rw - 118, 83, 103);
+    String[] labels = {"採掘開始", "一時停止", "再開", "停止", "状態", "全員停止"};
+    String[] commands = {
+      "mine diamond_ore deepslate_diamond_ore", "pause", "resume", "stop", "status", "stop"
+    };
+    for (int i = 0; i < 6; i++) {
+      int j = i;
+      action(
+          labels[i],
+          r + (i % 3) * ((b + 6) / 3),
+          111 + 31 * (i / 3),
+          (b - 12) / 3,
+          false,
+          () -> {
+            if (user.isEmpty() && j != 5) note("先にアカウントを選択してください");
+            else run("*bot " + (j == 5 ? "all" : user) + " " + commands[j]);
+          });
+    }
+    text("入力例   名前 mine diamond_ore", r, 177, muted);
+    action(
+        "入力した指示を実行",
+        r,
+        202,
+        b,
+        false,
+        () -> {
+          if (!value.contains(" ")) note("名前の後に指示を入力してください");
+          else run("*bot " + value);
+        });
+    panel(right, 253, rw, 135, "接続設定");
+    text("外部連携", r, 295, ink);
+    toggle("link", r + b - 29, 292, Alt.linked(), () -> flip("link"));
+    text("AuthMe 自動登録・ログイン", r, 323, ink);
+    toggle("auth", r + b - 29, 320, flag("auth"), () -> flip("auth"));
+    text("専用パスワードは .yuru-client に平文保存", r, 348, color(0x914300, 0xffbe80));
+    text("信頼できる環境でのみ有効にしてください", r, 364, muted);
+  }
+
+  void about() {
+    int x = left + 15, r = right + 15, w = lw - 30, b = rw - 30;
+    int total = lw + rw + 10;
+    round(left, 73, total, 91, 8, mix(card, accent, .09));
+    logo(x + 3, 90, 56);
+    title("Yuru Client", x + 76, 96, 1.72f);
+    text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
+    pill("v0.4.3", right + rw - 92, 94, 74);
+    action(
+        "バージョンをコピー",
+        right + rw - 137,
+        123,
+        120,
+        false,
+        () -> copy("Yuru Client 0.4.3 / Fabric 1.20.4"));
+    panel(left, 174, lw, 210, "コマンドガイド");
+    text("クリックでコピー", left + lw - 94, 190, muted);
+    String[] cmds = {
+      dark ? "*toggle Fly,Speed" : "*toggle Zoom,Sprint",
+      "*money balance",
+      "*mode",
+      dark ? "*change 名前" : "*on Fullbright",
+      dark ? "*bot 名前 mine diamond_ore" : "*off Zoom"
+    };
+    String[] labels = {
+      "一括切り替え", "残高スコアを指定", "モード変更", dark ? "操作対象を変更" : "明るさを上げる", dark ? "採掘を指示" : "ズーム解除"
+    };
+    for (int i = 0; i < cmds.length; i++) {
+      String s = cmds[i];
+      int y = 212 + 32 * i;
+      if (over(x - 5, y, w + 10, 29)) round(x - 5, y, w + 10, 29, 4, raised);
+      text(s, x, y + 10, ink);
+      text(labels[i], x + w - Ui.width(labels[i], 8.6f, false), y + 10, muted);
+      hit(x - 5, y, w + 10, 29, () -> copy(s));
+    }
+    panel(right, 174, rw, 210, "実行環境");
+    String[] keys = {"Minecraft", "Fabric Loader", "Java", "モード", "有効なモジュール"};
+    var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
+    String[] values = {
+      "1.20.4",
+      loader
+          .getModContainer("fabricloader")
+          .map(m -> m.getMetadata().getVersion().getFriendlyString())
+          .orElse("–"),
+      System.getProperty("java.version"),
+      dark ? "Advanced" : "Standard",
+      mods.keySet().stream().filter(Y::on).count()
+          + " / "
+          + mods.values().stream().filter(m -> dark || !m.advanced()).count()
+    };
+    for (int i = 0; i < keys.length; i++) {
+      int y = 222 + 32 * i;
+      text(keys[i], r, y, muted);
+      text(values[i], r + b - Ui.width(values[i], 8.6f, false), y, ink);
+      if (i < 4) box(r, y + 19, b, 1, edge);
     }
   }
 
@@ -791,13 +1116,7 @@ class Panel extends Screen {
 
   public boolean keyPressed(int k, int scan, int mods) {
     if (listen > 0) {
-      if (k >= 0 && k != 256) {
-        if (listen == 1) put("v.menu", k);
-        else if (k != menu()) {
-          String s = listen == 3 ? "*toggle " + selected.name() : field.getText().strip();
-          if (s.startsWith("*") || s.startsWith("/")) put("key." + k, s);
-        }
-      }
+      assign(k, listen);
       listen = 0;
       return true;
     }
