@@ -52,7 +52,7 @@ public class Y {
       cfg.load(in);
     } catch (IOException ignored) {
     }
-    dark = flag("startup");
+    dark = flag("startup") || System.getProperty("yuru.join") != null;
     add("KillAura", 1, "周囲の対象を自動で攻撃", true, "攻撃範囲", 1, 6, 3.2, true);
     add("SilentAim", 1, "攻撃時だけ照準を対象に合わせる", true, "視野角", 5, 180, 45, true);
     add("Speed", 2, "地上での移動速度を変更", true, "速度 / tick", .1, 1, .38, false);
@@ -135,6 +135,14 @@ public class Y {
     return false;
   }
 
+  public static void switchMode() {
+    dark = !dark;
+    if (!dark) {
+      Alt.pending = null;
+      Accounts.suspendTools();
+    }
+  }
+
   public static void run(String line) {
     for (String raw : line.split(";")) {
       String[] a = raw.strip().split("\\s+", 2);
@@ -149,7 +157,7 @@ public class Y {
                       .findFirst()
                       .orElseThrow();
               if (m.advanced && !dark) {
-                say("ダークモードで利用可能");
+                say("Advanced で利用可能");
                 continue;
               }
               put("on." + m.name, a[0].equals("*toggle") ? !on(m.name) : a[0].equals("*on"));
@@ -157,7 +165,7 @@ public class Y {
             }
           }
           case "*mark" -> Extra.mark(arg);
-          case "*mode" -> dark = !dark;
+          case "*mode" -> switchMode();
           case "*bind" -> {
             String[] b = arg.split(" ", 2);
             int k = Integer.parseInt(b[0]);
@@ -172,7 +180,11 @@ public class Y {
           default -> {
             if (raw.strip().startsWith("/") && mc().player != null)
               mc().player.networkHandler.sendChatCommand(raw.strip().substring(1));
-            else say("*toggle Fly,Speed / *bind 82 *toggle ESP / *change 名前 / *alts");
+            else
+              say(
+                  dark
+                      ? "*toggle Fly,Speed / *bind 82 *toggle ESP / *change 名前 / *alts"
+                      : "*toggle Zoom / *bind 82 *toggle Zoom / *mode");
           }
         }
       } catch (Exception e) {
@@ -229,7 +241,7 @@ public class Y {
     }
     if (++ticks % 5 == 0) {
       Alt.poll();
-      Accounts.list();
+      if (dark) Accounts.list();
     }
     Extra.tick();
     if (p == null || c.world == null) return;

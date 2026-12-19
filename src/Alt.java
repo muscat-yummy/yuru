@@ -29,7 +29,7 @@ public class Alt {
   }
 
   static boolean linked() {
-    return flag("link") || System.getProperty("yuru.join") != null;
+    return dark && (flag("link") || System.getProperty("yuru.join") != null);
   }
 
   static void report(String s) {
@@ -111,6 +111,10 @@ public class Alt {
   }
 
   static void command(String action, String args) throws Exception {
+    if (!dark) {
+      report("Alt Tool は Advanced で利用可能");
+      return;
+    }
     if (Accounts.command(action, args)) return;
     if (action.equals("*leave")) throw new IllegalArgumentException("接続中のサブ名を指定");
     if (action.equals("*bot") && args.split(" ", 2)[0].equalsIgnoreCase(name())) {
@@ -231,7 +235,8 @@ public class Alt {
   }
 
   public static void prompt(String text) {
-    if (!flag("auth")
+    if (!dark
+        || !flag("auth")
         || (!linked() && Accounts.root == null)
         || sent
         || mc().player == null

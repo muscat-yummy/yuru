@@ -15,7 +15,8 @@ class Panel extends Screen {
   final long start = System.nanoTime();
   long end, frame = start;
   double theme = dark ? 1 : 0, alpha;
-  final String[] pages = {"モジュール", "外観", "設定", "キー割り当て", "Alt Tool", "情報"};
+  final String[] pages = {"Modules", "Appearance", "Settings", "Keybinds", "Alt Tool", "About"};
+  final String[] headings = {"モジュール", "外観", "設定", "キー割り当て", "Alt Tool", "情報"};
   final String[] categories = {"すべて", "戦闘", "移動", "描画", "その他"};
   int page, category, scroll, limit, listen, pending = -1;
   int W, H, mx, my, ink, muted, card, raised, bg, accent, edge;
@@ -195,6 +196,168 @@ class Panel extends Screen {
     m.pop();
   }
 
+  void stroke(float x, float y, float a, float b, float thickness) {
+    var m = g.getMatrices();
+    m.push();
+    m.translate(x, y, 0);
+    m.multiply(
+        net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotation((float) Math.atan2(b - y, a - x)));
+    float r = thickness * .5f;
+    Edges.shape(
+        g, -r, -r, (float) Math.hypot(a - x, b - y) + thickness, thickness, r, tint(ink), pixel);
+    m.pop();
+  }
+
+  void path(float... p) {
+    for (int i = 2; i < p.length; i += 2) stroke(p[i - 2], p[i - 1], p[i], p[i + 1], 1.12f);
+  }
+
+  void arc(float x, float y, float r, double start, double end) {
+    int count = Math.max(4, (int) Math.ceil(Math.abs(end - start) * r / 1.6));
+    float a = x + r * (float) Math.cos(start), b = y + r * (float) Math.sin(start);
+    for (int i = 1; i <= count; i++) {
+      double angle = start + (end - start) * i / count;
+      float u = x + r * (float) Math.cos(angle), v = y + r * (float) Math.sin(angle);
+      stroke(a, b, u, v, 1.08f);
+      a = u;
+      b = v;
+    }
+  }
+
+  void dot(float x, float y, float r) {
+    Edges.shape(g, x - r, y - r, r * 2, r * 2, r, tint(ink), pixel);
+  }
+
+  void symbol(int x, int y, int id) {
+    var m = g.getMatrices();
+    m.push();
+    m.translate(x, y, 0);
+    double pi = Math.PI;
+    switch (id) {
+      case 0 -> {
+        for (int dx : new int[] {1, 9})
+          for (int dy : new int[] {1, 9}) {
+            m.push();
+            m.translate(dx, dy, 0);
+            path(1, 0, 5, 0, 6, 1, 6, 5, 5, 6, 1, 6, 0, 5, 0, 1, 1, 0);
+            m.pop();
+          }
+      }
+      case 1 -> {
+        arc(8, 8, 7, .02, 1.53 + pi * 1.99);
+        path(
+            8.3f, 15, 9.6f, 14.6f, 10, 13.5f, 9.1f, 12, 9.1f, 10.8f, 10.4f, 9.8f, 13, 9.8f, 14.5f,
+            9.2f, 15, 8);
+        dot(4, 9, 1);
+        dot(5, 5.5f, 1);
+        dot(8.5f, 4, 1);
+        dot(12, 6, 1);
+      }
+      case 2 -> {
+        arc(8, 8, 2.65f, 0, 2 * pi);
+        float lastX = 0, lastY = 0;
+        for (int i = 0; i <= 48; i++) {
+          int k = i % 6;
+          double t = i * pi / 24;
+          float r = k == 0 || k == 1 || k == 5 ? 5.7f : 7.4f;
+          float a = 8 + r * (float) Math.cos(t), b = 8 + r * (float) Math.sin(t);
+          if (i > 0) stroke(lastX, lastY, a, b, 1.05f);
+          lastX = a;
+          lastY = b;
+        }
+      }
+      case 3 -> {
+        path(
+            1.7f, 3, 14.3f, 3, 15.5f, 4.2f, 15.5f, 12, 14.5f, 13, 1.5f, 13, .5f, 12, .5f, 4.2f,
+            1.7f, 3);
+        for (int i = 0; i < 5; i++) {
+          dot(3 + i * 2.5f, 5.7f, .65f);
+          dot(3 + i * 2.5f, 8.2f, .65f);
+        }
+        path(5, 10.9f, 11, 10.9f);
+      }
+      case 4 -> {
+        arc(6, 5, 3, 0, 2 * pi);
+        arc(6, 15, 5.3f, pi, 2 * pi);
+        arc(11, 5, 2.6f, -pi / 2, pi / 2);
+        arc(11, 14.5f, 4.3f, -1.36, 0);
+      }
+      case 5 -> {
+        arc(8, 8, 7, 0, 2 * pi);
+        dot(8, 4.6f, .85f);
+        path(7, 7.6f, 8, 7.6f, 8, 11.6f);
+        path(6.9f, 11.6f, 9.1f, 11.6f);
+      }
+    }
+    m.pop();
+  }
+
+  void moduleIcon(int x, int y, Mod mod) {
+    var m = g.getMatrices();
+    m.push();
+    m.translate(x, y, 0);
+    double pi = Math.PI;
+    switch (mod.name()) {
+      case "SilentAim" -> {
+        arc(8, 8, 5.6f, 0, 2 * pi);
+        dot(8, 8, 1);
+        path(8, 0, 8, 4);
+        path(8, 12, 8, 16);
+        path(0, 8, 4, 8);
+        path(12, 8, 16, 8);
+      }
+      case "Sprint", "Speed" -> {
+        arc(8, 10, 7, pi, 2 * pi);
+        path(1, 10, 1, 12, 15, 12, 15, 10);
+        path(8, 10, 12, 5.7f);
+        dot(8, 10, 1.1f);
+      }
+      case "Bhop" -> {
+        path(1, 13, 3, 9, 5, 6, 7, 5, 9, 6, 11, 9, 13, 13);
+        path(9, 12, 13, 13, 14, 9);
+        path(1, 15, 15, 15);
+      }
+      case "Fullbright" -> {
+        arc(8, 8, 3.5f, 0, 2 * pi);
+        for (int i = 0; i < 8; i++) {
+          float a = (float) Math.cos(i * pi / 4), b = (float) Math.sin(i * pi / 4);
+          path(8 + 5.6f * a, 8 + 5.6f * b, 8 + 7.6f * a, 8 + 7.6f * b);
+        }
+      }
+      case "Motion Blur" -> {
+        path(1, 4, 9, 4);
+        path(3, 8, 6, 8);
+        path(0, 12, 9, 12);
+        arc(11.6f, 8, 3.5f, 0, 2 * pi);
+      }
+      case "Zoom" -> {
+        arc(6.5f, 6.5f, 5.5f, 0, 2 * pi);
+        path(10.5f, 10.5f, 15, 15);
+        path(4, 6.5f, 9, 6.5f);
+        path(6.5f, 4, 6.5f, 9);
+      }
+      case "Money ESP" -> {
+        arc(8, 8, 7, 0, 2 * pi);
+        path(11, 5, 6, 5, 5, 6.5f, 6, 8, 10, 8, 11, 9.5f, 10, 11, 5, 11);
+        path(8, 3, 8, 13);
+      }
+      case "Travel HUD" -> {
+        arc(8, 8, 7, 0, 2 * pi);
+        path(11.5f, 4.5f, 9, 9, 4.5f, 11.5f, 7, 7, 11.5f, 4.5f);
+      }
+      case "XRay" -> {
+        path(1, 14, 10, 5, 11, 6, 2, 15, 1, 14);
+        path(5, 1, 9, 2, 13, 5, 15, 11, 11, 7, 8, 4, 5, 1);
+      }
+      case "Chams" -> {
+        path(0, 8, 3, 4.5f, 8, 3, 13, 4.5f, 16, 8, 13, 11.5f, 8, 13, 3, 11.5f, 0, 8);
+        arc(8, 8, 2.8f, 0, 2 * pi);
+      }
+      default -> icon(0, 0, mod.cat());
+    }
+    m.pop();
+  }
+
   void icon(int x, int y, int i) {
     int[][] paths =
         switch (i) {
@@ -263,13 +426,19 @@ class Panel extends Screen {
     if (Ui.logo != null) g.drawTexture(Ui.logo, 13, 18, 30, 30, 0f, 0f, 256, 256, 256, 256);
     com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1, 1, 1, 1);
     com.mojang.blaze3d.systems.RenderSystem.disableBlend();
-    title("Yuru Client", 49, 22, 1.17f);
-    text("Mod Menu", 49, 38, muted);
+    title("Yuru Client", 50, 27, 1.24f);
+    if (!dark && page == 4) {
+      page = 0;
+      listen = scroll = 0;
+      input();
+    }
+    int row = 0;
     for (int i = 0; i < pages.length; i++) {
-      int y = 70 + i * 31, id = i;
+      if (i == 4 && !dark) continue;
+      int y = 70 + row++ * 31, id = i;
       if (page == i || over(9, y, 114, 27)) round(9, y, 114, 27, 5, page == i ? raised : card);
-      icon(18, y + 6, new int[] {0, 3, 4, 2, 1, 3}[i]);
-      text(pages[i], 43, y + 10, ink);
+      symbol(18, y + 5, i);
+      Ui.draw(g, pages[i], 43, y + 9, tint(ink), 9.55f, page == i);
       hit(
           9,
           y,
@@ -281,18 +450,23 @@ class Panel extends Screen {
             input();
           });
     }
-    text(dark ? "チートモード" : "ライトモード", 13, H - 27, ink);
+    text(dark ? "Advanced" : "Standard", 13, H - 27, ink);
     toggle(
         "theme",
         91,
         H - 31,
         dark,
         () -> {
-          dark = !dark;
+          switchMode();
+          if (!dark && page == 4) {
+            page = 0;
+            listen = 0;
+            input();
+          }
           scroll = 0;
           category = 0;
         });
-    title(pages[page], 148, 24, 1.82f);
+    title(headings[page], 148, 24, 1.82f);
     text(
         new String[] {
               "クライアントの機能（Mod）を管理します",
@@ -371,7 +545,7 @@ class Panel extends Screen {
           34,
           5,
           active ? mix(card, raised, .67) : over(left, y, rw, 36) ? mix(card, raised, .35) : card);
-      icon(left + 11, y + 10, o.cat());
+      moduleIcon(left + 11, y + 10, o);
       title(n, left + 43, y + 6, 1.02f);
       text(categories[o.cat()], left + 53 + Ui.width(n, 10.1f, true), y + 7, muted);
       text(o.desc(), left + 43, y + 21, muted);
@@ -389,7 +563,7 @@ class Panel extends Screen {
     String n = selected.name();
     round(split, 109, 249, H - 125, 7, card);
     round(x, 120, 31, 31, 5, raised);
-    icon(x + 7, 127, selected.cat());
+    moduleIcon(x + 7, 127, selected);
     title(n, x + 41, 128, 1.32f);
     text(selected.desc(), x, 157, ink);
     text(
@@ -450,9 +624,9 @@ class Panel extends Screen {
     limit = 0;
     switch (page) {
       case 1, 2 -> {
-        text("起動時にチートモードを使う", x, 101, ink);
+        text("起動時に Advanced を使う", x, 101, ink);
         toggle("startup", x + 240, 97, flag("startup"), () -> flip("startup"));
-        text("ライトモードでは通常機能だけが動作します", x, 127, muted);
+        text("Standard では通常機能だけが動作します", x, 127, muted);
         button(
             listen == 1 ? "キーを押して変更…" : "メニューキー   " + keyName(menu()),
             x,
@@ -562,7 +736,7 @@ class Panel extends Screen {
         }
       }
       case 5 -> {
-        title("Yuru Client   0.4.1", x, 102, 1.45f);
+        title("Yuru Client   0.4.2", x, 102, 1.45f);
         String[] lines = {
           "*toggle Fly,Speed     複数モジュールの切り替え",
           "*money balance     残高スコアの名前を指定",
@@ -571,7 +745,12 @@ class Panel extends Screen {
           "* で始まる入力はローカルで処理します",
           "設定ファイル   config/yuru.properties"
         };
-        for (int i = 0; i < lines.length; i++) text(lines[i], x, 150 + i * 27, muted);
+        int lineY = 150;
+        for (String line : lines) {
+          if (!dark && (line.startsWith("*change") || line.startsWith("*bot"))) continue;
+          text(line, x, lineY, muted);
+          lineY += 27;
+        }
       }
     }
   }

@@ -517,6 +517,29 @@ public final class Accounts {
     Alt.report(s.user + "  " + result);
   }
 
+  static void suspendTools() {
+    pending = null;
+    if (root == null) return;
+    back();
+    for (Slot slot : slots.values()) {
+      if (slot == root || !slot.ready()) continue;
+      scope(
+          slot,
+          () -> {
+            if (!Jobs.paused
+                && (slot.bot.getPathingBehavior().isPathing()
+                    || slot.bot.getPathingBehavior().getInProgress().isPresent()
+                    || slot.bot
+                        .getPathingControlManager()
+                        .mostRecentInControl()
+                        .filter(p -> p.isActive())
+                        .isPresent()
+                    || slot.bot.getMineProcess().isActive())) Jobs.execute("pause");
+            return null;
+          });
+    }
+  }
+
   public static boolean back() {
     if (root == null || root == active) return false;
     pending = root.user;
