@@ -1,0 +1,6 @@
+Baritone v1.10.2 by leijurv, Brady and contributors, LGPL-3.0.
+Unmodified API Fabric release, including its original nested dependencies.
+Source: https://github.com/cabaletta/baritone/tree/v1.10.2
+Source archive: https://github.com/cabaletta/baritone/archive/refs/tags/v1.10.2.zip
+Release: https://github.com/cabaletta/baritone/releases/tag/v1.10.2
+The nested jar can be replaced in res/META-INF/jars and rebuilt using build.py.

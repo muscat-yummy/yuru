@@ -1,0 +1,328 @@
+package yuru;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.*;
+import net.minecraft.client.gui.screen.TitleScreen;
+import net.minecraft.entity.*;
+import net.minecraft.entity.mob.Monster;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
+import net.minecraft.text.Text;
+import net.minecraft.util.*;
+import net.minecraft.util.hit.*;
+import net.minecraft.util.math.*;
+
+public class Y {
+  public static MinecraftClient mc() {
+    return MinecraftClient.getInstance();
+  }
+
+  public static final Properties cfg = new Properties();
+  public static final Path path =
+      FabricLoader.getInstance().getConfigDir().resolve("yuru.properties");
+  public static final Map<String, Mod> mods = new LinkedHashMap<>();
+
+  record Mod(
+      String name,
+      int cat,
+      String desc,
+      boolean advanced,
+      String label,
+      double min,
+      double max,
+      double def,
+      boolean targets) {
+    double value() {
+      return num(name, def);
+    }
+  }
+
+  public static void add(
+      String n, int c, String d, boolean a, String l, double lo, double hi, double v, boolean t) {
+    mods.put(n, new Mod(n, c, d, a, l, lo, hi, v, t));
+  }
+
+  public static boolean dark;
+
+  static {
+    try (var in = Files.newBufferedReader(path)) {
+      cfg.load(in);
+    } catch (IOException ignored) {
+    }
+    dark = flag("startup");
+    add("KillAura", 1, "周囲の対象を自動で攻撃", true, "攻撃範囲", 1, 6, 3.2, true);
+    add("SilentAim", 1, "攻撃時だけ照準を対象に合わせる", true, "視野角", 5, 180, 45, true);
+    add("Speed", 2, "地上での移動速度を変更", true, "速度 / tick", .1, 1, .38, false);
+    add("Fly", 2, "ジャンプで上昇、スニークで下降", true, "速度 / tick", .1, 1.5, .5, false);
+    add("Bhop", 2, "移動中に連続で跳ねる", true, "水平速度", .1, .8, .34, false);
+    add("ESP", 3, "対象の位置を枠で表示", true, "距離", 5, 128, 64, true);
+    add("Chams", 3, "対象の輪郭を壁越しに描画", true, "距離", 5, 128, 48, true);
+    add("XRay", 3, "近くの鉱石を透視表示", true, "半径", 3, 24, 12, false);
+    add("Fullbright", 3, "暗い場所を明るく表示", false, "", 0, 0, 0, false);
+    add("AutoTool", 4, "採掘に適した道具を自動選択", false, "", 0, 0, 0, false);
+    add("Radar", 4, "範囲に入った対象を手元に通知", true, "半径", 3, 96, 24, true);
+    add("Projectile ESP", 3, "弓や投擲物の軌道と着弾点", true, "予測 tick", 10, 160, 90, false);
+    add("Prediction", 3, "現在の速度から移動先を予測", true, "予測 tick", 1, 20, 5, true);
+    add("Money ESP", 3, "公開スコアの残高を頭上に表示", false, "距離", 4, 96, 32, false);
+    add("Motion Blur", 3, "直前の描画を重ねて残像を作る", false, "残像の強さ", .05, .85, .32, false);
+    add("Zoom", 3, "視野を拡大", false, "倍率", 1.2, 8, 3, false);
+    add("Sprint", 2, "前進中に自動でダッシュ", false, "", 0, 0, 0, false);
+    add("Travel HUD", 4, "座標・方角・移動速度を表示", false, "", 0, 0, 0, false);
+    add("Durability", 4, "手持ちの耐久値低下を警告", false, "残り %", 1, 50, 10, false);
+    Extra.register();
+  }
+
+  public static boolean flag(String k) {
+    return Boolean.parseBoolean(cfg.getProperty(k, "false"));
+  }
+
+  public static double num(String k, double def) {
+    try {
+      return Double.parseDouble(cfg.getProperty("v." + k));
+    } catch (Exception e) {
+      return def;
+    }
+  }
+
+  public static boolean on(String n) {
+    return (dark || !mods.get(n).advanced) && flag("on." + n);
+  }
+
+  public static void put(String k, Object v) {
+    cfg.setProperty(k, String.valueOf(v));
+  }
+
+  public static void flip(String k) {
+    put(k, !flag(k));
+  }
+
+  public static void save() {
+    try {
+      Files.createDirectories(path.getParent());
+      try (var w = Files.newBufferedWriter(path)) {
+        cfg.store(w, "Yuru Client");
+      }
+    } catch (IOException e) {
+      say("保存失敗 " + e.getMessage());
+    }
+  }
+
+  public static void say(String msg) {
+    if (mc().inGameHud != null)
+      mc().inGameHud.getChatHud().addMessage(Text.literal("§bYuru §7› §f" + msg));
+  }
+
+  public static int menu() {
+    return (int) num("menu", 261);
+  }
+
+  public static boolean key(int k) {
+    var c = mc();
+    if (k < 0 || c.currentScreen != null && !(c.currentScreen instanceof TitleScreen)) return false;
+    if (k == menu()) {
+      c.setScreen(new Panel(c.currentScreen));
+      return true;
+    }
+    if (c.player == null) return false;
+    String macro = cfg.getProperty("key." + k);
+    if (macro != null) {
+      run(macro);
+      return true;
+    }
+    return false;
+  }
+
+  public static void run(String line) {
+    for (String raw : line.split(";")) {
+      String[] a = raw.strip().split("\\s+", 2);
+      String arg = a.length > 1 ? a[1] : "";
+      try {
+        switch (a[0].toLowerCase(Locale.ROOT)) {
+          case "*toggle", "*on", "*off" -> {
+            for (String s : arg.split(",")) {
+              var m =
+                  mods.values().stream()
+                      .filter(x -> x.name.equalsIgnoreCase(s.trim()))
+                      .findFirst()
+                      .orElseThrow();
+              if (m.advanced && !dark) {
+                say("ダークモードで利用可能");
+                continue;
+              }
+              put("on." + m.name, a[0].equals("*toggle") ? !on(m.name) : a[0].equals("*on"));
+              say(m.name + (on(m.name) ? " ON" : " OFF"));
+            }
+          }
+          case "*mark" -> Extra.mark(arg);
+          case "*mode" -> dark = !dark;
+          case "*bind" -> {
+            String[] b = arg.split(" ", 2);
+            int k = Integer.parseInt(b[0]);
+            put("key." + k, b[1] + line.substring(raw.length()));
+            save();
+            return;
+          }
+          case "*unbind" -> cfg.remove("key." + Integer.parseInt(arg));
+          case "*money" -> put("objective", arg);
+          case "*change", "*join", "*bot", "*offline", "*alts", "*leave", "*process" ->
+              Alt.command(a[0], arg);
+          default -> {
+            if (raw.strip().startsWith("/") && mc().player != null)
+              mc().player.networkHandler.sendChatCommand(raw.strip().substring(1));
+            else say("*toggle Fly,Speed / *bind 82 *toggle ESP / *change 名前 / *alts");
+          }
+        }
+      } catch (Exception e) {
+        say("入力を確認 " + e.getMessage());
+      }
+    }
+    save();
+  }
+
+  public static final String[] kinds = {"プレイヤー", "敵対", "その他", "透明"};
+
+  public static boolean filter(String n, int i) {
+    return Boolean.parseBoolean(cfg.getProperty(n + "." + i, "" + (i < 2)));
+  }
+
+  public static boolean target(Entity e, String n) {
+    var p = mc().player;
+    if (p == null
+        || !(e instanceof LivingEntity)
+        || e == p
+        || !e.isAlive()
+        || e.isSpectator()
+        || e.isTeammate(p)) return false;
+    if (e.isInvisible() && !filter(n, 3)) return false;
+    return filter(n, e instanceof PlayerEntity ? 0 : e instanceof Monster ? 1 : 2)
+        && (!n.equals("Chams") || p.distanceTo(e) <= num(n, 48));
+  }
+
+  public static Set<UUID> near = new HashSet<>();
+  public static long attack;
+  public static boolean flying, low;
+  public static Object world;
+  public static int ticks;
+
+  public static void tick() {
+    Accounts.tick();
+    var c = mc();
+    var p = c.player;
+    if (world != c.world) {
+      world = c.world;
+      near.clear();
+      Overlay.reset();
+      flying = false;
+      low = false;
+    }
+    if (Alt.pending != null) {
+      String name = Alt.pending;
+      Alt.pending = null;
+      try {
+        Bridge.change(name);
+      } catch (Exception e) {
+        Alt.report(e.toString());
+      }
+    }
+    if (++ticks % 5 == 0) {
+      Alt.poll();
+      Accounts.list();
+    }
+    Extra.tick();
+    if (p == null || c.world == null) return;
+    Overlay.scan();
+    if (ticks % 5 == 0) {
+      Set<UUID> now = new HashSet<>();
+      if (on("Radar"))
+        for (var e : c.world.getEntities())
+          if (target(e, "Radar") && p.distanceTo(e) <= num("Radar", 24)) {
+            now.add(e.getUuid());
+            if (!near.contains(e.getUuid()))
+              say(e.getName().getString() + "  " + Math.round(p.distanceTo(e)) + " m");
+          }
+      near = now;
+    }
+    if (flying && !on("Fly")) {
+      p.setVelocity(Vec3d.ZERO);
+      flying = false;
+    }
+    if (c.currentScreen != null || !c.isWindowFocused() || p.isSpectator() || !p.isAlive()) return;
+    var stack = p.getMainHandStack();
+    boolean warn =
+        on("Durability")
+            && stack.isDamageable()
+            && 100d * (stack.getMaxDamage() - stack.getDamage()) / stack.getMaxDamage()
+                <= num("Durability", 10);
+    if (warn && !low) say(stack.getName().getString() + " の耐久値が低下");
+    low = warn;
+    if (on("AutoTool")
+        && c.options.attackKey.isPressed()
+        && c.crosshairTarget instanceof BlockHitResult h
+        && h.getType() == HitResult.Type.BLOCK) {
+      var state = c.world.getBlockState(h.getBlockPos());
+      var inv = p.getInventory();
+      float best = stack.getMiningSpeedMultiplier(state);
+      for (int i = 0; i < 9; i++) {
+        float speed = inv.getStack(i).getMiningSpeedMultiplier(state);
+        if (speed > best) {
+          best = speed;
+          inv.selectedSlot = i;
+        }
+      }
+    }
+    double f = p.input.movementForward, s = p.input.movementSideways;
+    if (on("Sprint") && f > 0 && !p.isSneaking()) p.setSprinting(true);
+    if (!p.hasVehicle()
+        && (on("Fly") || ((f != 0 || s != 0) && (on("Bhop") || on("Speed") && p.isOnGround())))) {
+      flying = on("Fly");
+      if (!flying && on("Bhop") && p.isOnGround()) p.jump();
+      double v = flying ? num("Fly", .5) : on("Speed") ? num("Speed", .38) : num("Bhop", .34);
+      var dir =
+          new Vec3d(s, 0, f)
+              .normalize()
+              .rotateY(-p.getYaw() * MathHelper.RADIANS_PER_DEGREE)
+              .multiply(v);
+      p.setVelocity(
+          dir.x,
+          flying ? v * ((p.input.jumping ? 1 : 0) - (p.input.sneaking ? 1 : 0)) : p.getVelocity().y,
+          dir.z);
+    }
+    boolean aura = on("KillAura");
+    if ((!aura
+            && (!on("SilentAim")
+                || !c.options.attackKey.isPressed()
+                || c.crosshairTarget instanceof EntityHitResult))
+        || p.isUsingItem()
+        || System.nanoTime() < attack) return;
+    double best = aura ? num("KillAura", 3.2) : 3;
+    Entity hit = null;
+    float yaw = 0, pitch = 0;
+    for (var e : c.world.getEntities()) {
+      if (!target(e, aura ? "KillAura" : "SilentAim") || !p.canSee(e) || p.distanceTo(e) > best)
+        continue;
+      var v = e.getBoundingBox().getCenter().subtract(p.getEyePos());
+      if (!aura
+          && v.normalize().dotProduct(p.getRotationVec(1))
+              < Math.cos(Math.toRadians(num("SilentAim", 45) / 2))) continue;
+      yaw = (float) Math.toDegrees(Math.atan2(-v.x, v.z));
+      pitch = (float) -Math.toDegrees(Math.atan2(v.y, v.horizontalLength()));
+      hit = e;
+      best = p.distanceTo(e);
+    }
+    if (hit != null) {
+      boolean aim = on("SilentAim");
+      if (aim)
+        p.networkHandler.sendPacket(
+            new PlayerMoveC2SPacket.LookAndOnGround(yaw, pitch, p.isOnGround()));
+      c.interactionManager.attackEntity(p, hit);
+      p.swingHand(Hand.MAIN_HAND);
+      if (aim)
+        p.networkHandler.sendPacket(
+            new PlayerMoveC2SPacket.LookAndOnGround(p.getYaw(), p.getPitch(), p.isOnGround()));
+      attack = System.nanoTime() + (long) (1e9 / num("cps", 8));
+    }
+  }
+}

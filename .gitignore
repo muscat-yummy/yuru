@@ -1,0 +1,13 @@
+/deps/
+/build/
+/out/
+/test/
+/inspect/
+/res/META-INF/jars/*.jar
+*.class
+*.jar
+*.zip
+checksums.txt
+.yuru-client/
+.idea/
+__pycache__/

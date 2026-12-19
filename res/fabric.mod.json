@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "yuru",
+  "version": "0.4.0",
+  "name": "Yuru Client",
+  "environment": "client",
+  "mixins": [
+    "yuru.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "minecraft": "1.20.4",
+    "java": ">=17"
+  },
+  "icon": "assets/yuru/icon.png",
+  "jars": [
+    {
+      "file": "META-INF/jars/baritone-api-fabric-1.10.2.jar"
+    }
+  ]
+}

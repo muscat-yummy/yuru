@@ -1,0 +1,30 @@
+{
+  "required": true,
+  "package": "yuru.mix",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "Loop",
+    "Keys",
+    "Chat",
+    "Hud",
+    "Light",
+    "Lens",
+    "Auth",
+    "Pointer",
+    "KeyAccess",
+    "MouseAccess",
+    "Fire",
+    "AccountAccess",
+    "OwnerDispatch",
+    "OwnerClose",
+    "OwnerClient",
+    "IdleKeys",
+    "IdleRenderer",
+    "IdleSounds",
+    "AgentProvider",
+    "AgentWorld"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
