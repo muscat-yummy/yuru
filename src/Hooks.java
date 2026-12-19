@@ -49,6 +49,10 @@ abstract class Keys {
 
   @Inject(method = "method_1466", at = @At("HEAD"), cancellable = true)
   private void key(long w, int key, int scan, int action, int mods, CallbackInfo ci) {
+    if (action == 1 && Intro.skip()) {
+      ci.cancel();
+      return;
+    }
     if (key == 297 && action == 1 && Accounts.back()) {
       ci.cancel();
       return;
@@ -133,6 +137,10 @@ abstract class Pointer {
 
   @Inject(method = "method_1601", at = @At("HEAD"), cancellable = true)
   private void button(long w, int b, int a, int mods, CallbackInfo ci) {
+    if (a == 1 && Intro.skip()) {
+      ci.cancel();
+      return;
+    }
     if (Bridge.click(b, a, mods)) ci.cancel();
   }
 
@@ -147,5 +155,13 @@ abstract class Fire {
   @Inject(method = "method_23070", at = @At("HEAD"), cancellable = true)
   private static void fire(CallbackInfo ci) {
     if (Y.on("NoFire")) ci.cancel();
+  }
+}
+
+@Mixin(TitleScreen.class)
+abstract class Welcome {
+  @Inject(method = "method_25394", at = @At("TAIL"))
+  private void welcome(DrawContext context, int x, int y, float delta, CallbackInfo ci) {
+    Intro.title(context);
   }
 }

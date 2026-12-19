@@ -72,6 +72,7 @@ class Panel extends Screen {
   }
 
   public void removed() {
+    Intro.cancel(this);
     save();
   }
 
@@ -493,6 +494,7 @@ class Panel extends Screen {
       }
     } else other();
     m.pop();
+    Intro.draw(ctx);
   }
 
   void modules() {
@@ -711,7 +713,7 @@ class Panel extends Screen {
     }
   }
 
-  final int[][] colors = {
+  static final int[][] colors = {
     {0x3676d5, 0x639ffd},
     {0x097d75, 0x54d1be},
     {0x427a2d, 0x9ad479},
@@ -742,20 +744,24 @@ class Panel extends Screen {
       hit(u, 140, 34, 34, () -> put("v.palette", j));
     }
     panel(left, 213, lw, 127, "アニメーション");
+    text("起動時に表示", left + lw - 119, 229, muted);
+    toggle("intro", left + lw - 44, 226, !flag("skipIntro"), () -> flip("skipIntro"));
     slider("fade", "メニューのフェード時間（秒）", x, 252, w, .05, .6, .3);
     slider("transition", "モードの切り替え時間（秒）", x, 296, w, .05, .6, .3);
     action(
         "外観を初期値に戻す",
         left,
         352,
-        lw,
+        lw - 125,
         false,
         () -> {
           for (String k : new String[] {"palette", "fade", "transition", "Motion Blur"})
             cfg.remove("v." + k);
           cfg.remove("on.Motion Blur");
+          cfg.remove("skipIntro");
           note("外観を初期値に戻しました");
         });
+    action("起動プレビュー", left + lw - 117, 352, 117, false, () -> Intro.play(this));
     panel(right, 73, rw, 174, "プレビュー");
     pill(dark ? "Advanced" : "Standard", right + rw - 83, 83, 69);
     round(r, 111, b, 120, 6, bg);
@@ -1029,14 +1035,14 @@ class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.4.3", right + rw - 92, 94, 74);
+    pill("v0.4.4", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.4.3 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.4.4 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {
