@@ -17,8 +17,9 @@ public class MakeAtlas {
     }
     var base = Path.of("res/assets/yuru");
     var atlas =
-        new BufferedImage(1024, ((chars.size() * 2 + 31) / 32) * 32, BufferedImage.TYPE_INT_ARGB);
+        new BufferedImage(2048, ((chars.size() * 2 + 31) / 32) * 64, BufferedImage.TYPE_INT_ARGB);
     var g = atlas.createGraphics();
+    g.scale(2, 2);
     g.setRenderingHint(
         RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
     g.setRenderingHint(

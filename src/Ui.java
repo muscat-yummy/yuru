@@ -51,7 +51,7 @@ final class Ui {
       }
       NativeImage pixels = NativeImage.read(in);
       for (int y = 0; y < height; y++)
-        for (int x = 0; x < 1024; x++)
+        for (int x = 0; x < pixels.getWidth(); x++)
           pixels.setColor(x, y, (pixels.getColor(x, y) & 255) << 24 | 0xffffff);
       atlas = upload("type", pixels);
     } catch (Exception e) {
@@ -91,9 +91,9 @@ final class Ui {
       float l = x - 3 * k, r = l + 32 * k;
       int tile = glyph.index;
       float u = (tile % 32) / 32f,
-          v = (tile / 32) * 32f / height,
+          v = (tile / 32) * 64f / height,
           ue = u + 1 / 32f,
-          ve = v + 32f / height;
+          ve = v + 64f / height;
       b.vertex(matrix, l, bottom, 0).texture(u, ve).color(color).next();
       b.vertex(matrix, r, bottom, 0).texture(ue, ve).color(color).next();
       b.vertex(matrix, r, top, 0).texture(ue, v).color(color).next();

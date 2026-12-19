@@ -94,14 +94,11 @@ class Panel extends Screen {
   }
 
   void round(int x, int y, int w, int h, int r, int c) {
-    r = Math.min(r, Math.min(w, h) / 2);
-    box(x, y + r, w, h - r * 2, c);
-    for (int i = 0; i < r; i++) {
-      int off = (int) Math.round(r - Math.sqrt(r * r - Math.pow(r - i - .5, 2)));
-      box(x + off, y + i, w - off * 2, 1, c);
-      box(x + off, y + h - i - 1, w - off * 2, 1, c);
-    }
+    if (r == 0) box(x, y, w, h, c);
+    else Edges.shape(g, x, y, w, h, Math.min(r + .5f, Math.min(w, h) / 2f), tint(c), pixel);
   }
+
+  float pixel;
 
   void text(String s, int x, int y, int c) {
     if (alpha > .02) Ui.draw(g, s, x, y, tint(c), 8.6f, false);
@@ -189,9 +186,13 @@ class Panel extends Screen {
   }
 
   void line(int x, int y, int a, int b, int c) {
-    int n = Math.max(Math.abs(a - x), Math.abs(b - y));
-    for (int i = 0; i <= n; i++)
-      box(x + (a - x) * i / Math.max(n, 1), y + (b - y) * i / Math.max(n, 1), 1, 1, c);
+    var m = g.getMatrices();
+    m.push();
+    m.translate(x + .5f, y + .5f, 0);
+    m.multiply(
+        net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotation((float) Math.atan2(b - y, a - x)));
+    Edges.shape(g, -.5f, -.5f, (float) Math.hypot(a - x, b - y) + 1, 1, .5f, tint(c), pixel);
+    m.pop();
   }
 
   void icon(int x, int y, int i) {
@@ -241,6 +242,7 @@ class Panel extends Screen {
     mx = (int) (mouseX / scale);
     my = (int) (mouseY / scale);
     g = ctx;
+    pixel = (float) (1 / (scale * client.getWindow().getScaleFactor()));
     hits.clear();
     ink = color(0x172232, 0xf2f5fa);
     muted = color(0x506077, 0xbdc7d4);
@@ -560,7 +562,7 @@ class Panel extends Screen {
         }
       }
       case 5 -> {
-        title("Yuru Client   0.4.0", x, 102, 1.45f);
+        title("Yuru Client   0.4.1", x, 102, 1.45f);
         String[] lines = {
           "*toggle Fly,Speed     複数モジュールの切り替え",
           "*money balance     残高スコアの名前を指定",
