@@ -1,0 +1,40 @@
+name: Publish Yuru 0.5.1
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-051.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  release:
+    if: github.event.before == '9ddedc2092441c966abd5a79f5c5f2ac99d0e918'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50653338515
+          artifact-ids: 17377106847
+          merge-multiple: true
+      - name: Verify and publish the tested build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          jar=Yuru-0.5.1-1.20.4.jar
+          test -f "$jar"
+          sha256sum "$jar" | cmp - checksums.txt
+          gh release create v0.5.1 "$jar" checksums.txt --target 9ddedc2092441c966abd5a79f5c5f2ac99d0e918 --title "Yuru Client 0.5.1" --notes 'Minecraft Java 1.20.4 · Fabric · Java 17+
+
+          **導入**　Assets の `Yuru-0.5.1-1.20.4.jar` を mods フォルダに入れ、古い Yuru の jar は外してください。Baritone は同梱済みです。メニューは Delete で開きます。
+
+          **変更点**
+          - NoFall に Packet と Pulse を追加。メニューを開いている間の落下にも対応しました。
+          - Criticals は Packet・Jump・Mini Jump の3方式に対応。「KillAura のみ」も選べます。'
+          gh release view v0.5.1 --json url,assets,isDraft
+          gh release download v0.5.1 -p "$jar" -D verify
+          cmp "$jar" "verify/$jar"
+          sha256sum "$jar"
