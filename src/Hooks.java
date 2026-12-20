@@ -5,6 +5,7 @@ import net.minecraft.client.gui.*;
 import net.minecraft.client.gui.hud.*;
 import net.minecraft.client.gui.screen.*;
 import net.minecraft.client.render.*;
+import net.minecraft.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;
@@ -248,5 +249,27 @@ abstract class FreeInput {
   @Inject(method = "method_3129", at = @At("RETURN"))
   private void yuruMove(CallbackInfo ci) {
     yuru.Basics.move((net.minecraft.client.input.Input) (Object) this);
+  }
+}
+
+@Mixin(net.minecraft.client.network.ClientCommonNetworkHandler.class)
+abstract class FallMovement {
+  @ModifyVariable(method = "method_52787", at = @At("HEAD"), argsOnly = true)
+  private net.minecraft.network.packet.Packet<?> yuruGround(
+      net.minecraft.network.packet.Packet<?> packet) {
+    return Impact.movement(this, packet);
+  }
+}
+
+@Mixin(net.minecraft.client.network.ClientPlayerInteractionManager.class)
+abstract class Melee {
+  @Inject(method = "method_2918", at = @At("HEAD"), cancellable = true)
+  private void yuruBefore(net.minecraft.entity.player.PlayerEntity p, Entity e, CallbackInfo ci) {
+    if (Impact.before(p, e)) ci.cancel();
+  }
+
+  @Inject(method = "method_2918", at = @At("RETURN"))
+  private void yuruAfter(net.minecraft.entity.player.PlayerEntity p, Entity e, CallbackInfo ci) {
+    Impact.after(p);
   }
 }

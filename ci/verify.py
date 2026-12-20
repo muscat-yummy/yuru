@@ -13,14 +13,14 @@ with zipfile.ZipFile(archive) as z:
     assert json.loads(z.read('fabric.mod.json')) == meta
     assert meta['environment'] == 'client'
     assert not any(path.startswith(('net/minecraft/', 'com/mojang/', 'trial/', 'check/')) for path in z.namelist())
-    for path in (meta['icon'], 'assets/yuru/ui.png'):
+    for path in (meta['icon'], 'assets/yuru/ui.png', 'assets/yuru/word.png'):
         assert z.read(path).startswith(b'\x89PNG\r\n\x1a\n')
     assert len(z.read('assets/yuru/ui.txt')) > 0
     for name in meta['mixins']:
         mixins = json.loads(z.read(name))
         for entry in mixins['client']:
             z.getinfo(mixins['package'].replace('.', '/') + '/' + entry + '.class')
-    for name in ('Y', 'Accounts', 'Ui', 'Jobs', 'Panel'):
+    for name in ('Y', 'Accounts', 'Ui', 'Jobs', 'Panel', 'Impact', 'Scene', 'Basics'):
         data = z.read(f'yuru/{name}.class')
         assert struct.unpack('>H', data[6:8])[0] == 61
     assert b'net/minecraft/class_310' in z.read('yuru/Accounts.class')

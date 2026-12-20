@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_17",
   "client": [
     "Loop",
+    "FallMovement","Melee",
     "Frame","Silhouette",
     "UseAccess","Ledge","Mining",
     "CameraAccess","FreeView","FreeInput",

@@ -618,6 +618,31 @@ public class Panel extends Screen {
       slider("cps", "攻撃速度 (CPS)", x, y + 6, 220, 1, 20, 8);
       y += 38;
     }
+    if (n.equals("Criticals")) {
+      String[] labels = {"Packet", "Jump", "Mini Jump"};
+      String[] help = {
+        "ジャンプせず攻撃時だけ位置を調整", "ジャンプ後の下降中に攻撃", "小さく跳んで下降中に攻撃"
+      };
+      int mode = Impact.mode();
+      for (int i = 0; i < 3; i++) {
+        int id = i;
+        button(labels[i], x + i * 74, y + 6, 72, mode == i, () -> put("v.critMode", id));
+      }
+      text(help[mode], x, y + 40, muted);
+      text("KillAura のみ", x, y + 63, ink);
+      toggle("critAuraOnly", x + 192, y + 60, flag("critAuraOnly"), () -> flip("critAuraOnly"));
+      text("攻撃のクールダウン回復時に発動", x, y + 86, muted);
+      y += 103;
+    }
+    if (n.equals("NoFall")) {
+      boolean pulse = flag("fallPulse");
+      button("Packet", x, y + 6, 108, !pulse, () -> put("fallPulse", false));
+      button("Pulse", x + 112, y + 6, 108, pulse, () -> put("fallPulse", true));
+      text(pulse ? "短い落下は通常のままにする" : "下降中の移動に合わせて落下を保護", x, y + 40, ink);
+      text("滑空中・乗り物・水中は対象外", x, y + 60, muted);
+      text("サーバーの設定によっては効きません", x, y + 77, muted);
+      y += 96;
+    }
     if (n.equals("Fly")) {
       text("Anti Kick", x, y + 9, ink);
       toggle("kick", x + 192, y + 6, !flag("noKickGuard"), () -> flip("noKickGuard"));
@@ -1084,14 +1109,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.5.0", right + rw - 92, 94, 74);
+    pill("v0.5.1", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.5.0 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.5.1 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {

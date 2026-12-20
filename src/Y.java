@@ -11,7 +11,6 @@ import net.minecraft.entity.mob.Monster;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.text.Text;
-import net.minecraft.util.*;
 import net.minecraft.util.hit.*;
 import net.minecraft.util.math.*;
 
@@ -249,6 +248,7 @@ public class Y {
       Alt.poll();
       if (dark) Accounts.list();
     }
+    Impact.tick();
     Extra.tick();
     Basics.tick();
     if (p == null || c.world == null) return;
@@ -294,7 +294,7 @@ public class Y {
       }
     }
     double f = p.input.movementForward, s = p.input.movementSideways;
-    if (on("Sprint") && f > 0 && !p.isSneaking()) p.setSprinting(true);
+    if (!Impact.locked() && on("Sprint") && f > 0 && !p.isSneaking()) p.setSprinting(true);
     if (!p.hasVehicle()
         && (on("Fly") || ((f != 0 || s != 0) && (on("Bhop") || on("Speed") && p.isOnGround())))) {
       flying = on("Fly");
@@ -335,25 +335,12 @@ public class Y {
       best = p.distanceTo(e);
     }
     if (hit != null) {
-      if (aura
-          && on("Criticals")
-          && !flying
-          && !p.isTouchingWater()
-          && !p.isClimbing()
-          && !p.hasVehicle()) {
-        if (p.isOnGround()) {
-          p.jump();
-          return;
-        }
-        if (p.getVelocity().y >= 0) return;
-        p.setSprinting(false);
-      }
+      if (Impact.waitForPower(aura)) return;
       boolean aim = on("SilentAim");
       if (aim)
         p.networkHandler.sendPacket(
             new PlayerMoveC2SPacket.LookAndOnGround(yaw, pitch, p.isOnGround()));
-      c.interactionManager.attackEntity(p, hit);
-      p.swingHand(Hand.MAIN_HAND);
+      Impact.attack(hit, aura);
       if (aim)
         p.networkHandler.sendPacket(
             new PlayerMoveC2SPacket.LookAndOnGround(p.getYaw(), p.getPitch(), p.isOnGround()));

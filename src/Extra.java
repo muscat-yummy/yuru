@@ -173,9 +173,8 @@ final class Extra {
           on("TriggerBot")
               && target(e, "TriggerBot")
               && p.getAttackCooldownProgress(.5f) * 100 >= num("TriggerBot", 95);
-      if ((auto || trigger) && p.canSee(e)) {
-        c.interactionManager.attackEntity(p, e);
-        p.swingHand(Hand.MAIN_HAND);
+      if ((auto || trigger) && p.canSee(e) && !Impact.waitForPower(false)) {
+        Impact.attack(e, false);
         next = System.nanoTime() + (long) (1e9 / (auto ? num("AutoClick", 8) : 20));
       }
     }

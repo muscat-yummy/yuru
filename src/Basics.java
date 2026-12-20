@@ -90,7 +90,7 @@ public final class Basics {
   }
 
   static void register() {
-    reg("Criticals", 1, "KillAura の攻撃を落下中に合わせる", true);
+    reg("Criticals", 1, "近接攻撃でクリティカルを狙う", true);
     add("Freecam", 3, "移動キーで視点を移動", true, "速度", .1, 2, .55, false);
     reg("Surround", 1, "手持ちブロックで四方を囲う", true);
     add("Nuker", 4, "攻撃長押しで周囲を採掘", true, "半径", 1, 4, 2, false);
@@ -102,7 +102,7 @@ public final class Basics {
     add("AutoReplenish", 4, "同じアイテムで手元を補充", true, "残り個数", 1, 32, 8, false);
     add("Chest Stealer", 4, "開いたコンテナから順に回収", true, "間隔 tick", 1, 15, 3, false);
     reg("SafeWalk", 2, "足場の端で移動を止める", true);
-    reg("NoFall", 2, "落下時に接地を通知", true);
+    reg("NoFall", 2, "高い場所からの落下ダメージを防ぐ", true);
     reg("Jesus", 2, "水面を歩く。スニークで潜る", true);
     add("Elytra Fly", 2, "滑空中に視線方向へ飛ぶ", true, "速度", .2, 2, .85, false);
     add("BoatFly", 2, "ボートを上下に移動", true, "上下速度", .1, 1, .35, false);
@@ -261,10 +261,6 @@ public final class Basics {
     if (breaking && !mine) im.cancelBlockBreaking();
     breaking = mine;
     if (!active || on("Freecam")) return;
-    if (on("NoFall") && p.fallDistance > 2.5 && !p.isFallFlying() && !p.hasVehicle()) {
-      p.networkHandler.sendPacket(new PlayerMoveC2SPacket.OnGroundOnly(true));
-      p.fallDistance = 0;
-    }
     if (on("BoatFly")
         && p.getVehicle() instanceof net.minecraft.entity.vehicle.BoatEntity boat
         && boat.getControllingPassenger() == p) {
