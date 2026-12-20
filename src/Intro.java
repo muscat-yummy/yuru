@@ -143,17 +143,20 @@ public final class Intro {
             rgba(ink, fade * word),
             42,
             true);
+      float pen = -1;
       for (int i = 0; i < 6; i++) {
+        String letter = "CLIENT".substring(i, i + 1);
         float u = smooth((t - 1.48f - .055f * i) / .4f);
         if (u > 0)
           Ui.draw(
               g,
-              "CLIENT".substring(i, i + 1),
-              i * 15 + 1,
+              letter,
+              pen,
               19 + 6 * (1 - u),
               rgba(accent, fade * u),
               10,
               true);
+        pen += Ui.width(letter, 10, true) + 2.1f;
       }
     } finally {
       RenderSystem.setShaderColor(1, 1, 1, 1);
