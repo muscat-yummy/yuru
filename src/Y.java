@@ -59,7 +59,7 @@ public class Y {
     add("Fly", 2, "ジャンプで上昇、スニークで下降", true, "速度 / tick", .1, 1.5, .5, false);
     add("Bhop", 2, "移動中に連続で跳ねる", true, "水平速度", .1, .8, .34, false);
     add("ESP", 3, "対象の位置を枠で表示", true, "距離", 5, 128, 64, true);
-    add("Chams", 3, "対象の輪郭を壁越しに描画", true, "距離", 5, 128, 48, true);
+    add("Chams", 3, "対象のモデルを壁越しに着色", true, "距離", 5, 128, 48, true);
     add("XRay", 3, "近くの鉱石を透視表示", true, "半径", 3, 24, 12, false);
     add("Fullbright", 3, "暗い場所を明るく表示", false, "", 0, 0, 0, false);
     add("AutoTool", 4, "採掘に適した道具を自動選択", false, "", 0, 0, 0, false);
@@ -73,6 +73,7 @@ public class Y {
     add("Travel HUD", 4, "座標・方角・移動速度を表示", false, "", 0, 0, 0, false);
     add("Durability", 4, "手持ちの耐久値低下を警告", false, "残り %", 1, 50, 10, false);
     Extra.register();
+    Basics.register();
   }
 
   public static boolean flag(String k) {
@@ -144,6 +145,10 @@ public class Y {
   }
 
   public static void run(String line) {
+    if (line.regionMatches(true, 0, "*chat ", 0, 6)) {
+      Accounts.chat(line.substring(6));
+      return;
+    }
     for (String raw : line.split(";")) {
       String[] a = raw.strip().split("\\s+", 2);
       String arg = a.length > 1 ? a[1] : "";
@@ -164,6 +169,7 @@ public class Y {
               say(m.name + (on(m.name) ? " ON" : " OFF"));
             }
           }
+          case "*chat" -> Accounts.chat(arg);
           case "*mark" -> Extra.mark(arg);
           case "*mode" -> switchMode();
           case "*bind" -> {
@@ -244,6 +250,7 @@ public class Y {
       if (dark) Accounts.list();
     }
     Extra.tick();
+    Basics.tick();
     if (p == null || c.world == null) return;
     Overlay.scan();
     if (ticks % 5 == 0) {
@@ -262,6 +269,7 @@ public class Y {
       flying = false;
     }
     if (c.currentScreen != null || !c.isWindowFocused() || p.isSpectator() || !p.isAlive()) return;
+    if (on("Freecam")) return;
     var stack = p.getMainHandStack();
     boolean warn =
         on("Durability")
@@ -299,7 +307,9 @@ public class Y {
               .multiply(v);
       p.setVelocity(
           dir.x,
-          flying ? v * ((p.input.jumping ? 1 : 0) - (p.input.sneaking ? 1 : 0)) : p.getVelocity().y,
+          flying
+              ? Basics.flyY(v * ((p.input.jumping ? 1 : 0) - (p.input.sneaking ? 1 : 0)))
+              : p.getVelocity().y,
           dir.z);
     }
     boolean aura = on("KillAura");
@@ -325,6 +335,19 @@ public class Y {
       best = p.distanceTo(e);
     }
     if (hit != null) {
+      if (aura
+          && on("Criticals")
+          && !flying
+          && !p.isTouchingWater()
+          && !p.isClimbing()
+          && !p.hasVehicle()) {
+        if (p.isOnGround()) {
+          p.jump();
+          return;
+        }
+        if (p.getVelocity().y >= 0) return;
+        p.setSprinting(false);
+      }
       boolean aim = on("SilentAim");
       if (aim)
         p.networkHandler.sendPacket(

@@ -14,14 +14,11 @@ import net.minecraft.registry.Registries;
 import net.minecraft.util.hit.*;
 import net.minecraft.util.math.*;
 import net.minecraft.world.RaycastContext;
-import org.joml.Quaternionf;
 
 public class Overlay {
-  public static double fov = 70, scale;
   public static int w, h, texture, tw, th;
   public static boolean valid;
   public static Vec3d eye;
-  public static Quaternionf rotation;
   public static DrawContext d;
 
   public static void blur(DrawContext ctx) {
@@ -67,6 +64,8 @@ public class Overlay {
   public static BlockPos center;
 
   public static void reset() {
+    Scene.world = null;
+    Scene.origin = null;
     cursor = 0;
     ores.clear();
     next.clear();
@@ -105,11 +104,7 @@ public class Overlay {
   record Point(int x, int y, double factor) {}
 
   public static Point project(Vec3d pos) {
-    var v = pos.subtract(eye).toVector3f().rotate(rotation);
-    if (v.z > -.05) return null;
-    double k = -scale / v.z;
-    int x = (int) (w * .5 + v.x * k), y = (int) (h * .5 - v.y * k);
-    return x < -40 || x > w + 40 || y < -40 || y > h + 40 ? null : new Point(x, y, k);
+    return Scene.project(pos, true);
   }
 
   public static void label(Point p, String s, int color) {
@@ -129,8 +124,6 @@ public class Overlay {
     h = d.getScaledWindowHeight();
     var cam = c.gameRenderer.getCamera();
     eye = cam.getPos();
-    rotation = new Quaternionf(cam.getRotation()).conjugate();
-    scale = h * .5 / Math.tan(Math.toRadians(fov * .5));
     Extra.draw(delta);
     if (on("Travel HUD"))
       d.drawText(
@@ -161,12 +154,7 @@ public class Overlay {
         var pos = e.getLerpedPos(delta);
         double dist = p.distanceTo(e);
         if (on("ESP") && dist <= num("ESP", 64) && target(e, "ESP")) {
-          var q = project(pos.add(0, e.getHeight() / 2, 0));
-          if (q != null) {
-            int a = Math.max(2, (int) (q.factor * e.getWidth() / 2)),
-                b = Math.max(3, (int) (q.factor * e.getHeight() / 2));
-            d.drawBorder(q.x - a, q.y - b, 2 * a, 2 * b, 0xdf7aceff);
-          }
+          Scene.box(e.getBoundingBox().offset(pos.subtract(e.getPos())));
         }
         if (on("Prediction") && dist < 64 && target(e, "Prediction")) {
           var q =

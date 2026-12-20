@@ -13,7 +13,7 @@ final class Ui {
   record Glyph(int index, float advance) {}
 
   static final Map<Integer, Glyph> font = new HashMap<>();
-  static Identifier logo, atlas;
+  static Identifier logo, atlas, word;
   static int height;
   static boolean attempted;
 
@@ -33,6 +33,10 @@ final class Ui {
   static void init() {
     if (attempted) return;
     attempted = true;
+    try (var stream = resource("word.png")) {
+      word = upload("word", NativeImage.read(stream));
+    } catch (IOException ignored) {
+    }
     try (var icon = resource("icon.png")) {
       logo = upload("logo", NativeImage.read(icon));
     } catch (Exception e) {

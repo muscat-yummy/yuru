@@ -134,7 +134,18 @@ public final class Intro {
       }
       m.pop();
       float word = smooth((t - 1.25f) / .56f);
-      if (word > 0)
+      if (word > 0 && Ui.word != null) {
+        m.push();
+        m.translate(-6.4f + 17 * (1 - word), -32 + 5 * (1 - word), 0);
+        m.scale(.1f, .1f, 1);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShaderColor(
+            (ink >> 16 & 255) / 255f, (ink >> 8 & 255) / 255f, (ink & 255) / 255f, fade * word);
+        g.drawTexture(Ui.word, 0, 0, 1024, 512, 0f, 0f, 1024, 512, 1024, 512);
+        RenderSystem.setShaderColor(1, 1, 1, 1);
+        m.pop();
+      } else if (word > 0)
         Ui.draw(
             g,
             "Yuru",
@@ -147,15 +158,7 @@ public final class Intro {
       for (int i = 0; i < 6; i++) {
         String letter = "CLIENT".substring(i, i + 1);
         float u = smooth((t - 1.48f - .055f * i) / .4f);
-        if (u > 0)
-          Ui.draw(
-              g,
-              letter,
-              pen,
-              19 + 6 * (1 - u),
-              rgba(accent, fade * u),
-              10,
-              true);
+        if (u > 0) Ui.draw(g, letter, pen, 19 + 6 * (1 - u), rgba(accent, fade * u), 10, true);
         pen += Ui.width(letter, 10, true) + 2.1f;
       }
     } finally {

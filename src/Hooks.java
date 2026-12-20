@@ -5,7 +5,6 @@ import net.minecraft.client.gui.*;
 import net.minecraft.client.gui.hud.*;
 import net.minecraft.client.gui.screen.*;
 import net.minecraft.client.render.*;
-import net.minecraft.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.*;
@@ -32,11 +31,6 @@ abstract class Loop {
   @Inject(method = "method_1574", at = @At("TAIL"))
   private void yuruTick(CallbackInfo ci) {
     Y.tick();
-  }
-
-  @Inject(method = "method_27022", at = @At("HEAD"), cancellable = true)
-  private void outline(Entity e, CallbackInfoReturnable<Boolean> ci) {
-    if (Y.on("Chams") && Y.target(e, "Chams")) ci.setReturnValue(true);
   }
 }
 
@@ -115,7 +109,6 @@ abstract class Lens {
   private void lens(
       Camera camera, float delta, boolean changing, CallbackInfoReturnable<Double> ci) {
     if (Y.on("Zoom")) ci.setReturnValue(ci.getReturnValue() / Y.num("Zoom", 3));
-    if (changing) yuru.Overlay.fov = ci.getReturnValue();
   }
 }
 
@@ -163,5 +156,97 @@ abstract class Welcome {
   @Inject(method = "method_25394", at = @At("TAIL"))
   private void welcome(DrawContext context, int x, int y, float delta, CallbackInfo ci) {
     Intro.title(context);
+  }
+}
+
+@Mixin(WorldRenderer.class)
+abstract class Frame {
+  @Inject(method = "method_22710", at = @At("HEAD"))
+  private void yuruBegin(
+      net.minecraft.client.util.math.MatrixStack stack,
+      float dt,
+      long time,
+      boolean outline,
+      Camera camera,
+      GameRenderer renderer,
+      LightmapTextureManager lights,
+      org.joml.Matrix4f projection,
+      CallbackInfo ci) {
+    Scene.begin(stack, camera, projection);
+  }
+
+  @Inject(method = "method_22710", at = @At("RETURN"))
+  private void yuruEnd(CallbackInfo ci) {
+    Scene.finish();
+  }
+}
+
+@Mixin(net.minecraft.client.render.entity.LivingEntityRenderer.class)
+abstract class Silhouette {
+  @Inject(method = "method_4055", at = @At("HEAD"), cancellable = true)
+  private void yuruLabel(net.minecraft.entity.LivingEntity e, CallbackInfoReturnable<Boolean> ci) {
+    var c = MinecraftClient.getInstance();
+    if (Y.on("Nametags")
+        && !c.options.hudHidden
+        && Y.target(e, "Nametags")
+        && c.player.distanceTo(e) < Y.num("Nametags", 48)
+        && !(c.currentScreen instanceof yuru.Panel)) ci.setReturnValue(false);
+  }
+
+  @Inject(
+      method = "method_4054",
+      at = @At(value = "INVOKE", target = "Lnet/minecraft/class_4587;method_22909()V", ordinal = 0))
+  private void yuruTint(
+      net.minecraft.entity.LivingEntity e,
+      float yaw,
+      float dt,
+      net.minecraft.client.util.math.MatrixStack m,
+      VertexConsumerProvider v,
+      int light,
+      CallbackInfo ci) {
+    Scene.tint(
+        e,
+        m,
+        ((net.minecraft.client.render.entity.LivingEntityRenderer<?, ?>) (Object) this).getModel());
+  }
+}
+
+@Mixin(net.minecraft.entity.player.PlayerEntity.class)
+abstract class Ledge {
+  @Inject(method = "method_21825", at = @At("HEAD"), cancellable = true)
+  private void yuruLedge(CallbackInfoReturnable<Boolean> ci) {
+    if ((Object) this == MinecraftClient.getInstance().player && Y.on("SafeWalk"))
+      ci.setReturnValue(true);
+  }
+}
+
+@Mixin(net.minecraft.client.network.ClientPlayerInteractionManager.class)
+abstract class Mining {
+  @Inject(
+      method = {"method_2902", "method_2910"},
+      at = @At("HEAD"),
+      cancellable = true)
+  private void yuruProtect(CallbackInfoReturnable<Boolean> ci) {
+    var p = MinecraftClient.getInstance().player;
+    if (p != null && Y.on("Tool Saver")) {
+      var s = p.getMainHandStack();
+      if (s.isDamageable() && s.getMaxDamage() - s.getDamage() <= 2) ci.setReturnValue(false);
+    }
+  }
+}
+
+@Mixin(Camera.class)
+abstract class FreeView {
+  @Inject(method = "method_19321", at = @At("RETURN"))
+  private void yuruView(CallbackInfo ci) {
+    yuru.Basics.view((Camera) (Object) this);
+  }
+}
+
+@Mixin(net.minecraft.client.input.KeyboardInput.class)
+abstract class FreeInput {
+  @Inject(method = "method_3129", at = @At("RETURN"))
+  private void yuruMove(CallbackInfo ci) {
+    yuru.Basics.move((net.minecraft.client.input.Input) (Object) this);
   }
 }

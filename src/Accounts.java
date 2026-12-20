@@ -512,6 +512,36 @@ public final class Accounts {
     return true;
   }
 
+  static boolean chat(String input) {
+    String[] a = input.strip().split("\\s+", 2);
+    Slot s = slots.get(a[0]);
+    if (!dark || s == null || s == root || !s.ready()) {
+      Alt.report("接続中のサブを選択してください");
+      return false;
+    }
+    if (a.length < 2
+        || a[1].isBlank()
+        || a[1].startsWith("/")
+        || a[1].length() > 256
+        || a[1].chars().anyMatch(c -> c < 32 || c == 127 || c == 167)) {
+      Alt.report("名前の後に通常のチャット本文を入力してください");
+      return false;
+    }
+    try {
+      scope(
+          s,
+          () -> {
+            s.player.networkHandler.sendChatMessage(a[1]);
+            return true;
+          });
+      Alt.report(s.user + " から送信しました");
+      return true;
+    } catch (Exception ex) {
+      Alt.report("送信失敗 " + ex.getMessage());
+      return false;
+    }
+  }
+
   static void job(Slot s, String command) {
     String result = s.ready() ? scope(s, () -> Jobs.execute(command)) : "接続待ち";
     Alt.report(s.user + "  " + result);

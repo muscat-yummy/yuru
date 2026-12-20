@@ -10,7 +10,7 @@ import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.Text;
 
-class Panel extends Screen {
+public class Panel extends Screen {
   final Screen parent;
   final long start = System.nanoTime();
   long end, frame = start;
@@ -22,6 +22,9 @@ class Panel extends Screen {
   int W, H, mx, my, ink, muted, card, raised, bg, accent, edge;
   float scale;
   boolean fav;
+  double shown;
+  int clipTop = -1, clipBottom;
+  Object previousList;
   Mod selected = mods.get(dark ? "KillAura" : "Fullbright");
   TextFieldWidget field;
   DrawContext g;
@@ -54,7 +57,7 @@ class Panel extends Screen {
         Text.literal(
             switch (page) {
               case 3 -> "*toggle Fly,Speed または /home";
-              case 4 -> "名前 または 名前 mine diamond_ore";
+              case 4 -> "サブ名 または サブ名 メッセージ";
               default -> "モジュールを検索…";
             }));
   }
@@ -115,6 +118,12 @@ class Panel extends Screen {
   }
 
   void hit(int x, int y, int w, int h, Runnable a) {
+    if (clipTop >= 0) {
+      int bound = Math.min(y + h, clipBottom);
+      y = Math.max(y, clipTop);
+      h = bound - y;
+      if (h <= 0) return;
+    }
     hits.add(new Hit(x, y, w, h, a));
   }
 
@@ -169,7 +178,7 @@ class Panel extends Screen {
       text(
           switch (page) {
             case 3 -> "*toggle Fly,Speed または /home";
-            case 4 -> "名前 または 名前 mine diamond_ore";
+            case 4 -> "サブ名 または サブ名 メッセージ";
             default -> "モジュールを検索…";
           },
           x + 10,
@@ -539,15 +548,28 @@ class Panel extends Screen {
     int rows = (H - 122) / 38;
     limit = Math.max(0, list.size() - rows);
     scroll = Math.min(limit, scroll);
+    if (!list.equals(previousList)) {
+      shown = scroll;
+      previousList = list;
+    }
+    shown += (scroll - shown) * step;
+    if (Math.abs(shown - scroll) < .004) shown = scroll;
     if (list.isEmpty()) {
       text("一致するモジュールがありません", left, 126, muted);
       return;
     }
     if (!list.contains(selected)) selected = list.get(0);
-    for (int i = 0; i < rows && i + scroll < list.size(); i++) {
-      Mod o = list.get(i + scroll);
+    clipTop = 112;
+    clipBottom = 112 + rows * 38;
+    g.enableScissor(
+        (int) (left * scale),
+        (int) (clipTop * scale),
+        (int) Math.ceil((left + rw) * scale),
+        (int) Math.ceil(clipBottom * scale));
+    for (int i = (int) shown; i < Math.min(list.size(), (int) shown + rows + 1); i++) {
+      Mod o = list.get(i);
       String n = o.name();
-      int y = 112 + 38 * i;
+      int y = 112 + (int) Math.round(38 * (i - shown));
       boolean active = selected == o;
       round(left, y, rw, 36, 6, active ? accent : edge);
       round(
@@ -570,7 +592,10 @@ class Panel extends Screen {
       hit(left + rw - 65, y + 5, 21, 25, () -> flip("fav." + n));
       toggle("row" + n, left + rw - 36, y + 10, on(n), () -> flip("on." + n));
     }
-    if (limit > 0) round(split - 7, 113 + (rows * 38 - 26) * scroll / limit, 2, 24, 1, muted);
+    g.disableScissor();
+    clipTop = -1;
+    if (limit > 0)
+      round(split - 7, 113 + (int) ((rows * 38 - 26) * shown / limit), 2, 24, 1, muted);
     int x = split + 14, y = 218;
     String n = selected.name();
     round(split, 109, 249, H - 125, 7, card);
@@ -592,6 +617,14 @@ class Panel extends Screen {
     if (n.equals("KillAura") || n.equals("SilentAim")) {
       slider("cps", "攻撃速度 (CPS)", x, y + 6, 220, 1, 20, 8);
       y += 38;
+    }
+    if (n.equals("Fly")) {
+      text("Anti Kick", x, y + 9, ink);
+      toggle("kick", x + 192, y + 6, !flag("noKickGuard"), () -> flip("noKickGuard"));
+      y += 30;
+      text("Packet", x, y + 9, ink);
+      toggle("packet", x + 192, y + 6, flag("flyPacket"), () -> flip("flyPacket"));
+      y += 30;
     }
     if (selected.targets()) {
       text("対象", x, y + 7, ink);
@@ -831,7 +864,11 @@ class Panel extends Screen {
   }
 
   boolean serverMacro(String s) {
-    return Arrays.stream(s.split(";")).anyMatch(t -> t.strip().startsWith("/"));
+    return Arrays.stream(s.split(";"))
+        .anyMatch(
+            t ->
+                t.strip().startsWith("/")
+                    || t.strip().toLowerCase(Locale.ROOT).startsWith("*chat "));
   }
 
   boolean validMacro(String s) {
@@ -870,7 +907,10 @@ class Panel extends Screen {
     String cmd = field.getText().strip();
     boolean remote = serverMacro(cmd);
     text(
-        remote ? "サーバー送信を含みます" : "* はローカルコマンド", x, 151, remote ? color(0x944307, 0xffbf79) : muted);
+        remote ? "サーバー送信を含みます" : "*chat はサーバー送信",
+        x,
+        151,
+        remote ? color(0x944307, 0xffbf79) : muted);
     action(
         listen == 2 ? "キーを入力…" : "キーを指定",
         left + lw - 118,
@@ -922,7 +962,7 @@ class Panel extends Screen {
     }
     panel(right, 272, rw, 106, "コマンドの種類");
     pill("*", r, 309, 30);
-    text("自分のクライアント内で実行", r + 40, 314, ink);
+    text("ローカル操作（*chat は送信）", r + 40, 314, ink);
     pill("/", r, 339, 30);
     text("サーバーにコマンドを送信", r + 40, 344, ink);
   }
@@ -1008,12 +1048,21 @@ class Panel extends Screen {
             else run("*bot " + (j == 5 ? "all" : user) + " " + commands[j]);
           });
     }
-    text("入力例   名前 mine diamond_ore", r, 177, muted);
+    text("左に「名前 本文」または「名前 mine stone」", r, 177, muted);
     action(
-        "入力した指示を実行",
+        "チャット送信",
+        r + b / 2 + 3,
+        202,
+        b / 2 - 3,
+        true,
+        () -> {
+          if (Accounts.chat(field.getText())) field.setText(user + " ");
+        });
+    action(
+        "指示を実行",
         r,
         202,
-        b,
+        b / 2 - 3,
         false,
         () -> {
           if (!value.contains(" ")) note("名前の後に指示を入力してください");
@@ -1035,14 +1084,14 @@ class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.4.8", right + rw - 92, 94, 74);
+    pill("v0.5.0", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.4.8 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.5.0 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {

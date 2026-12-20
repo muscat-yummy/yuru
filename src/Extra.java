@@ -206,6 +206,7 @@ final class Extra {
     var p = c.player;
     left = on("Travel HUD") ? 20 : 7;
     right = 7;
+    Basics.hud();
     if (on("FPS Ping")) {
       var info = p.networkHandler.getPlayerListEntry(p.getUuid());
       row(
@@ -290,8 +291,8 @@ final class Extra {
         } catch (RuntimeException ignored) {
         }
     }
-    if (on("Storage ESP")) {
-      int range = (int) num("Storage ESP", 24);
+    if (on("Storage ESP") || on("Spawner ESP")) {
+      int range = (int) Math.max(num("Storage ESP", 24), num("Spawner ESP", 32));
       if (ticks - lastScan >= 12 || lastScan < 0) {
         lastScan = ticks;
         storage.clear();
@@ -305,7 +306,8 @@ final class Extra {
                         p.getChunkPos().x + x, p.getChunkPos().z + z, ChunkStatus.FULL, false);
             if (chunk == null) continue;
             for (var e : chunk.getBlockEntities().values())
-              if (e instanceof ChestBlockEntity
+              if (e instanceof MobSpawnerBlockEntity
+                  || e instanceof ChestBlockEntity
                   || e instanceof BarrelBlockEntity
                   || e instanceof ShulkerBoxBlockEntity
                   || e instanceof EnderChestBlockEntity) storage.add(e.getPos());
@@ -314,14 +316,22 @@ final class Extra {
       int count = 0;
       for (var b : storage)
         if (b.isWithinDistance(eye, range)) {
+          boolean spawn = c.world.getBlockState(b).isOf(net.minecraft.block.Blocks.SPAWNER);
+          if (spawn
+              ? !on("Spawner ESP") || !b.isWithinDistance(eye, num("Spawner ESP", 32))
+              : !on("Storage ESP") || !b.isWithinDistance(eye, num("Storage ESP", 24))) continue;
           var q = project(b.toCenterPos());
+          if (spawn) {
+            label(q, "Spawner", 0xffdd8eff);
+            continue;
+          }
           if (q != null) {
             d.drawBorder(q.x() - 4, q.y() - 4, 9, 9, 0xffffba62);
             if (++count > 200) break;
           }
         }
     }
-    if (!on("Item ESP") && !on("Tracers") && !on("Health Tags")) return;
+    if (!on("Nametags") && !on("Item ESP") && !on("Tracers") && !on("Health Tags")) return;
     int count = 0, lines = 0;
     for (var e : c.world.getEntities()) {
       if (e == p || !e.isAlive()) continue;
@@ -340,24 +350,37 @@ final class Extra {
         }
       }
       if (!(e instanceof LivingEntity living)) continue;
+      if (on("Nametags") && dist < num("Nametags", 48) && target(e, "Nametags"))
+        label(
+            project(e.getLerpedPos(delta).add(0, e.getHeight() + .15, 0)),
+            e.getName().getString() + "  " + Math.round(dist) + " m",
+            0xffb1deff);
       if (on("Health Tags") && dist < num("Health Tags", 24) && target(e, "Health Tags"))
         label(
             project(e.getLerpedPos(delta).add(0, e.getHeight() + .32, 0)),
             Math.round(living.getHealth()) + " HP",
             0xff94efb6);
       if (on("Tracers") && lines < 24 && dist < num("Tracers", 32) && target(e, "Tracers")) {
-        var q = project(e.getLerpedPos(delta));
+        var q = project(e.getLerpedPos(delta).add(0, e.getHeight() * .5, 0));
         if (q == null) continue;
         lines++;
-        int x = w / 2,
-            y = h / 2,
-            dx = q.x() - x,
-            dy = q.y() - y,
-            steps = Math.max(Math.abs(dx), Math.abs(dy));
-        for (int i = 4; i < steps; i += 2) {
-          int a = x + dx * i / steps, b = y + dy * i / steps;
-          d.fill(a, b, a + 2, b + 2, 0x9686ccff);
-        }
+        float x = w * .5f, y = h * .5f;
+        float length = (float) Math.hypot(q.x() - x, q.y() - y);
+        if (length < 5) continue;
+        var m = d.getMatrices();
+        m.push();
+        m.translate(x, y, 0);
+        m.multiply(RotationAxis.POSITIVE_Z.rotation((float) Math.atan2(q.y() - y, q.x() - x)));
+        Edges.shape(
+            d,
+            4,
+            -.65f,
+            length - 4,
+            1.3f,
+            .6f,
+            0xeaffcf77,
+            (float) (1 / mc().getWindow().getScaleFactor()));
+        m.pop();
       }
     }
   }
