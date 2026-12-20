@@ -5,7 +5,10 @@ import java.nio.file.*;
 import java.util.*;
 import javax.imageio.ImageIO;
 
-/** Arguments: Noto CJK directory and Jost directory (Jost_400Regular.ttf, Jost_700Bold.ttf). */
+/**
+ * Arguments: directories for Noto CJK, Jost (Jost_400Regular.ttf and Jost_700Bold.ttf), and M PLUS
+ * Rounded 1c.
+ */
 public class MakeAtlas {
   public static void main(String[] args) throws Exception {
     var chars = new TreeSet<Character>();
@@ -31,6 +34,10 @@ public class MakeAtlas {
       metrics.write(atlas.getHeight() + "\n");
       for (String weight : new String[] {"Regular", "Bold"}) {
         Font font =
+            Font.createFont(
+                    Font.TRUETYPE_FONT, new File(args[2], "MPLUSRounded1c-" + weight + ".ttf"))
+                .deriveFont(24f);
+        Font fallback =
             Font.createFonts(new File(args[0] + "/NotoSansCJK-" + weight + ".ttc"))[0].deriveFont(
                 24f);
         Font latin =
@@ -44,7 +51,11 @@ public class MakeAtlas {
                 .deriveFont(24f);
         for (char c : chars) {
           g.setFont(
-              c < 127 ? latin : font.canDisplay(c) ? font : new Font("Dialog", Font.PLAIN, 24));
+              c < 127
+                  ? latin
+                  : font.canDisplay(c)
+                      ? font
+                      : fallback.canDisplay(c) ? fallback : new Font("Dialog", Font.PLAIN, 24));
           String s = String.valueOf(c);
           float width = (float) g.getFont().getStringBounds(s, g.getFontRenderContext()).getWidth();
           g.drawString(s, i % 32 * 32 + 3, i / 32 * 32 + 24);
