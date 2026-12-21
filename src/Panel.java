@@ -1710,14 +1710,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.6.1", right + rw - 92, 94, 74);
+    pill("v0.6.0", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.6.1 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.6.0 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {
