@@ -899,6 +899,7 @@ public class Panel extends Screen {
           for (String k : new String[] {"palette", "fade", "transition", "Motion Blur"})
             cfg.remove("v." + k);
           cfg.remove("on.Motion Blur");
+          cfg.remove("blurMove");
           cfg.remove("skipIntro");
           note("外観を初期値に戻しました");
         });
@@ -918,7 +919,8 @@ public class Panel extends Screen {
     }
     panel(right, 257, rw, 119, "Motion Blur");
     toggle("blur", right + rw - 44, 269, on("Motion Blur"), () -> flip("on.Motion Blur"));
-    text("直前のフレームを重ねて残像を作ります", r, 294, muted);
+    text("移動・視点操作中だけ残像を表示", r, 300, ink);
+    toggle("blurMove", right + rw - 44, 297, flag("blurMove"), () -> flip("blurMove"));
     slider("Motion Blur", "残像の強さ", r, 326, b, .05, .92, .64);
   }
 
@@ -1779,14 +1781,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.6.1", right + rw - 92, 94, 74);
+    pill("v0.6.2", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.6.1 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.6.2 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {

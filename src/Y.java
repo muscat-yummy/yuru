@@ -77,7 +77,7 @@ public class Y {
   }
 
   public static boolean flag(String k) {
-    return Boolean.parseBoolean(cfg.getProperty(k, "false"));
+    return Boolean.parseBoolean(cfg.getProperty(k, "blurMove".equals(k) ? "true" : "false"));
   }
 
   public static double num(String k, double def) {

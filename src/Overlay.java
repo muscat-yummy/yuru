@@ -33,14 +33,20 @@ public class Overlay {
     var camera = mc().gameRenderer.getCamera();
     long now = System.nanoTime(), elapsed = now - lastFrame;
     lastFrame = now;
-    boolean moved =
-        cameraPos == null
-            || cameraPos.squaredDistanceTo(camera.getPos()) > 1e-10
-            || yaw != camera.getYaw()
-            || pitch != camera.getPitch();
+    double seconds = Math.max(.001, elapsed * 1e-9);
+    double distance = cameraPos == null ? 0 : cameraPos.distanceTo(camera.getPos());
+    double rotation =
+        Math.hypot(MathHelper.wrapDegrees(camera.getYaw() - yaw), camera.getPitch() - pitch);
+    // Ramp out sub-pixel drift without changing the strength of normal movement.
+    double motion = Math.max(distance / .1, rotation / 3.0) / seconds;
+    double weight = flag("blurMove") ? MathHelper.clamp((motion - .1) / .9, 0, 1) : 1;
     cameraPos = camera.getPos();
     yaw = camera.getYaw();
     pitch = camera.getPitch();
+    if (weight == 0) {
+      valid = false;
+      return;
+    }
     int x = mc().getFramebuffer().viewportWidth, y = mc().getFramebuffer().viewportHeight;
     if (x <= 0 || y <= 0) {
       valid = false;
@@ -53,7 +59,7 @@ public class Overlay {
     int sampler = RenderSystem.getShaderTexture(0);
     RenderSystem.bindTexture(texture);
     try {
-      if (!valid || tw != x || th != y) {
+      if (tw != x || th != y) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 0, 0, x, y, 0);
@@ -62,15 +68,17 @@ public class Overlay {
         th = y;
         return;
       }
-      if (elapsed > 250000000L || !moved && flag("blurMove")) {
+      if (!valid || elapsed > 250000000L || distance > 8 || rotation > 90) {
+        valid = true;
         glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, x, y);
         return;
       }
       float opacity =
           (float)
-              Math.pow(
-                  MathHelper.clamp(num("Motion Blur", .64), .05, .92),
-                  Math.max(.01, elapsed * 6e-8));
+                  Math.pow(
+                      MathHelper.clamp(num("Motion Blur", .64), .05, .92),
+                      Math.max(.01, elapsed * 6e-8))
+              * (float) weight;
       int a = ctx.getScaledWindowWidth(), b = ctx.getScaledWindowHeight();
       RenderSystem.enableBlend();
       RenderSystem.defaultBlendFunc();

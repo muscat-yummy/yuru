@@ -83,7 +83,7 @@ final class Options {
     flag("Projectile ESP", "showTime", "着弾までの秒数を表示");
     flag("Prediction", "flatPredict", "水平方向だけ予測");
     flag("Money ESP", "hideZero", "残高ゼロを隠す");
-    flag("Motion Blur", "blurMove", "移動中だけ残像を表示");
+    flag("Motion Blur", "blurMove", "移動・視点操作中だけ残像を表示");
     flag("Zoom", "zoomUse", "アイテム使用中だけ拡大");
     flag("Sprint", "sprintSafe", "食事・盾の使用中は解除");
     flag("Travel HUD", "xyzOnly", "座標だけ表示");
