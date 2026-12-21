@@ -87,19 +87,18 @@ final class Extra {
       storage.clear();
     }
     if (p == null || c.world == null) return;
-    boolean active =
-        c.isWindowFocused() && c.currentScreen == null && p.isAlive() && !p.isSpectator();
+    boolean active = playing() && p.isAlive() && !p.isSpectator();
     if (c.currentScreen instanceof DeathScreen
         && on("AutoRespawn")
-        && c.isWindowFocused()
         && !c.world.getLevelProperties().isHardcore()) {
+      if (death == 0 && flag("deathXYZ")) say("死亡地点 " + p.getBlockPos().toShortString());
       if (++death >= num("AutoRespawn", 2) * 20) {
         death = 0;
         p.requestRespawn();
         c.setScreen(null);
       }
     } else death = 0;
-    if (active && on("Step")) {
+    if (active && on("Step") && (!flag("stepSneak") || !p.isSneaking())) {
       if (!stepping) oldStep = p.getStepHeight();
       stepping = true;
       p.setStepHeight((float) num("Step", 1.1));
@@ -107,10 +106,19 @@ final class Extra {
       p.setStepHeight(oldStep);
       stepping = false;
     }
+    if (active && on("AutoWalk") && flag("stopWall") && p.horizontalCollision) {
+      put("on.AutoWalk", false);
+      say("壁の前で停止");
+    }
     boolean forward = active && on("AutoWalk") && !c.options.backKey.isPressed();
     if (walking || forward) c.options.forwardKey.setPressed(forward);
     walking = forward;
-    if (active && on("AutoSwim") && p.isTouchingWater() && !p.isSneaking() && !p.hasVehicle()) {
+    if (active
+        && on("AutoSwim")
+        && (!flag("swimAir") || p.getAir() <= p.getMaxAir() / 2)
+        && p.isTouchingWater()
+        && !p.isSneaking()
+        && !p.hasVehicle()) {
       var v = p.getVelocity();
       p.setVelocity(v.x, Math.max(v.y, num("AutoSwim", .12)), v.z);
     }
@@ -144,10 +152,15 @@ final class Extra {
         && ticks % 10 == 0
         && !c.options.attackKey.isPressed()
         && !c.options.useKey.isPressed()
-        && p.getHungerManager().getFoodLevel() <= num("AutoEat", 14)) {
+        && p.getHungerManager().getFoodLevel()
+            <= (p.getHealth() <= p.getMaxHealth() * .5 ? num("injured", 18) : num("AutoEat", 14))) {
       for (int i = 0; i < 9; i++) {
         var stack = inv.getStack(i);
         if (!stack.isFood()
+            || flag("saveFood")
+                && p.getHungerManager().getFoodLevel()
+                        + stack.getItem().getFoodComponent().getHunger()
+                    > 20
             || !stack.getItem().getFoodComponent().getStatusEffects().isEmpty()
             || stack.isOf(Items.CHORUS_FRUIT)
             || stack.isOf(Items.SUSPICIOUS_STEW)
@@ -168,9 +181,15 @@ final class Extra {
         && c.crosshairTarget instanceof EntityHitResult hit
         && System.nanoTime() >= next) {
       var e = hit.getEntity();
-      boolean auto = on("AutoClick") && c.options.attackKey.isPressed() && target(e, "AutoClick");
+      boolean auto =
+          on("AutoClick")
+              && (!flag("clickCharged") || p.getAttackCooldownProgress(0) >= 1)
+              && c.options.attackKey.isPressed()
+              && target(e, "AutoClick");
       boolean trigger =
           on("TriggerBot")
+              && p.distanceTo(e) <= num("triggerRange", 3)
+              && (!flag("triggerWeapon") || weapon())
               && target(e, "TriggerBot")
               && p.getAttackCooldownProgress(.5f) * 100 >= num("TriggerBot", 95);
       if ((auto || trigger) && p.canSee(e) && !Impact.waitForPower(false)) {
@@ -191,13 +210,13 @@ final class Extra {
     else left += 13;
   }
 
-  static void pin(BlockPos block, String name, int color) {
+  static void pin(BlockPos block, String name, int color, boolean rightSide) {
     var pos = block.toCenterPos();
     int dist = (int) eye.distanceTo(pos);
     var point = project(pos);
     if (point != null && point.x() > 0 && point.x() < w && point.y() > 0 && point.y() < h)
       label(point, name + " " + dist + "m", color);
-    else row(name + "  " + dist + "m  " + block.toShortString(), false, color);
+    else row(name + "  " + dist + "m  " + block.toShortString(), rightSide, color);
   }
 
   static void draw(float delta) {
@@ -206,15 +225,24 @@ final class Extra {
     left = on("Travel HUD") ? 20 : 7;
     right = 7;
     Basics.hud();
+    if (on("AutoTotem") && flag("totemCount"))
+      row("Totem × " + p.getInventory().count(Items.TOTEM_OF_UNDYING), true, 0xffffde82);
+    if (on("NoFire") && flag("fireWarn") && p.isOnFire()) row("炎上中", true, 0xffff8959);
     if (on("FPS Ping")) {
       var info = p.networkHandler.getPlayerListEntry(p.getUuid());
       row(
           c.getCurrentFps() + " fps   " + (info == null ? "—" : info.getLatency() + " ms"),
-          false,
-          0xff9ce5ff);
+          flag("side.FPS Ping"),
+          flag("lagWarn") && info != null && info.getLatency() > 150 ? 0xffff9271 : 0xff9ce5ff);
     }
     if (on("Clock")) {
       long t = c.world.getTimeOfDay();
+      if (flag("realTime"))
+        row(
+            java.time.LocalTime.now()
+                .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")),
+            flag("side.Clock"),
+            -1);
       row(
           String.format(
               Locale.ROOT,
@@ -222,11 +250,20 @@ final class Extra {
               t / 24000 + 1,
               (t / 1000 + 6) % 24,
               t % 1000 * 60 / 1000),
-          false,
+          flag("side.Clock"),
           -1);
     }
     if (on("Chunk HUD")) {
       var b = p.getBlockPos();
+      if (flag("border"))
+        row(
+            "Edge  "
+                + Math.min(
+                    Math.min(b.getX() & 15, 15 - (b.getX() & 15)),
+                    Math.min(b.getZ() & 15, 15 - (b.getZ() & 15)))
+                + " m",
+            flag("side.Chunk HUD"),
+            -1);
       row(
           "Chunk  "
               + (b.getX() >> 4)
@@ -236,18 +273,20 @@ final class Extra {
               + (b.getX() & 15)
               + "  "
               + (b.getZ() & 15),
-          false,
+          flag("side.Chunk HUD"),
           -1);
     }
     if (on("Target HUD") && c.targetedEntity instanceof LivingEntity e)
       row(
           String.format(
               Locale.ROOT,
-              "%s   %.1f HP   %.1f m",
+              "%s   %.1f"
+                  + (flag("healthMax") ? " / " + Math.round(e.getMaxHealth()) : "")
+                  + " HP   %.1f m",
               e.getName().getString(),
               e.getHealth(),
               p.distanceTo(e)),
-          false,
+          flag("side.Target HUD"),
           0xffffb6ac);
     if (on("Armor HUD"))
       for (int i = 3; i >= 0; i--) {
@@ -255,8 +294,12 @@ final class Extra {
         if (!s.isDamageable()) continue;
         int val = s.getMaxDamage() - s.getDamage();
         row(
-            s.getName().getString() + "   " + val + " / " + s.getMaxDamage(),
-            true,
+            s.getName().getString()
+                + "   "
+                + (flag("armorPercent")
+                    ? Math.round(100f * val / s.getMaxDamage()) + "%"
+                    : val + " / " + s.getMaxDamage()),
+            !flag("side.Armor HUD"),
             val * 5 < s.getMaxDamage() ? 0xffff8474 : 0xffd7eaff);
       }
     if (on("Potion HUD"))
@@ -270,13 +313,13 @@ final class Extra {
                 + (effect.isInfinite()
                     ? "∞"
                     : String.format(Locale.ROOT, "%d:%02d", t / 60, t % 60)),
-            true,
-            0xffa0f0c5);
+            !flag("side.Potion HUD"),
+            flag("timerWarn") && t < 10 && !effect.isInfinite() ? 0xffff9060 : 0xffa0f0c5);
       }
     if (on("Death Point"))
       p.getLastDeathPos()
           .filter(q -> q.getDimension().equals(c.world.getRegistryKey()))
-          .ifPresent(q -> pin(q.getPos(), "Death", 0xffff8787));
+          .ifPresent(q -> pin(q.getPos(), "Death", 0xffff8787, flag("side.Death Point")));
     if (on("Waypoint")) {
       String key = dimension();
       String point = cfg.getProperty(key);
@@ -286,7 +329,8 @@ final class Extra {
           pin(
               new BlockPos(Integer.parseInt(v[0]), Integer.parseInt(v[1]), Integer.parseInt(v[2])),
               v[3],
-              0xff8bd4ff);
+              0xff8bd4ff,
+              flag("side.Waypoint"));
         } catch (RuntimeException ignored) {
         }
     }
@@ -321,11 +365,32 @@ final class Extra {
               : !on("Storage ESP") || !b.isWithinDistance(eye, num("Storage ESP", 24))) continue;
           var q = project(b.toCenterPos());
           if (spawn) {
-            label(q, "Spawner", 0xffdd8eff);
+            label(
+                q,
+                "Spawner"
+                    + (flag("spawnDistance")
+                        ? " " + Math.round(eye.distanceTo(b.toCenterPos())) + "m"
+                        : ""),
+                0xffdd8eff);
             continue;
           }
           if (q != null) {
-            d.drawBorder(q.x() - 4, q.y() - 4, 9, 9, 0xffffba62);
+            var storageBlock = c.world.getBlockState(b);
+            if (flag("hideBarrel") && storageBlock.isOf(net.minecraft.block.Blocks.BARREL)
+                || flag("hideEnder") && storageBlock.isOf(net.minecraft.block.Blocks.ENDER_CHEST)
+                || flag("hideTrapped")
+                    && storageBlock.isOf(net.minecraft.block.Blocks.TRAPPED_CHEST)) continue;
+            if (flag("shulkerOnly")
+                && !(c.world.getBlockEntity(b) instanceof ShulkerBoxBlockEntity)) continue;
+            if (flag("storageType"))
+              label(
+                  q,
+                  c.world.getBlockState(b).getBlock().getName().getString()
+                      + " "
+                      + Math.round(eye.distanceTo(b.toCenterPos()))
+                      + "m",
+                  0xffffba62);
+            else d.drawBorder(q.x() - 4, q.y() - 4, 9, 9, 0xffffba62);
             if (++count > 200) break;
           }
         }
@@ -338,13 +403,17 @@ final class Extra {
       if (on("Item ESP")
           && e instanceof ItemEntity item
           && dist < num("Item ESP", 18)
+          && item.getStack().getCount() >= (int) num("minStack", 1)
           && count < 48) {
         var q = project(e.getLerpedPos(delta).add(0, .5, 0));
         if (q != null) {
           count++;
           label(
               q,
-              item.getStack().getName().getString() + " ×" + item.getStack().getCount(),
+              item.getStack().getName().getString()
+                  + " ×"
+                  + item.getStack().getCount()
+                  + (flag("itemDistance") ? "  " + Math.round(dist) + "m" : ""),
               0xffffde92);
         }
       }
@@ -352,18 +421,21 @@ final class Extra {
       if (on("Nametags") && dist < num("Nametags", 48) && target(e, "Nametags"))
         label(
             project(e.getLerpedPos(delta).add(0, e.getHeight() + .15, 0)),
-            e.getName().getString() + "  " + Math.round(dist) + " m",
+            e.getName().getString() + (flag("hideDistance") ? "" : "  " + Math.round(dist) + " m"),
             0xffb1deff);
       if (on("Health Tags") && dist < num("Health Tags", 24) && target(e, "Health Tags"))
         label(
             project(e.getLerpedPos(delta).add(0, e.getHeight() + .32, 0)),
-            Math.round(living.getHealth()) + " HP",
+            flag("percent")
+                ? Math.round(100 * living.getHealth() / living.getMaxHealth()) + "%"
+                : Math.round(living.getHealth()) + " HP",
             0xff94efb6);
       if (on("Tracers") && lines < 24 && dist < num("Tracers", 32) && target(e, "Tracers")) {
         var q = project(e.getLerpedPos(delta).add(0, e.getHeight() * .5, 0));
         if (q == null) continue;
         lines++;
-        float x = w * .5f, y = h * .5f;
+        float x = w * .5f, y = flag("bottom") ? h - 2 : h * .5f;
+        float stroke = (float) num("lineWidth", 1.3);
         float length = (float) Math.hypot(q.x() - x, q.y() - y);
         if (length < 5) continue;
         var m = d.getMatrices();
@@ -373,9 +445,9 @@ final class Extra {
         Edges.shape(
             d,
             4,
-            -.65f,
+            -stroke / 2,
             length - 4,
-            1.3f,
+            stroke,
             .6f,
             0xeaffcf77,
             (float) (1 / mc().getWindow().getScaleFactor()));

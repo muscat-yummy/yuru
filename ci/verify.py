@@ -20,7 +20,7 @@ with zipfile.ZipFile(archive) as z:
         mixins = json.loads(z.read(name))
         for entry in mixins['client']:
             z.getinfo(mixins['package'].replace('.', '/') + '/' + entry + '.class')
-    for name in ('Y', 'Accounts', 'Ui', 'Jobs', 'Panel', 'Impact', 'Scene', 'Basics'):
+    for name in ('Y', 'Accounts', 'Ui', 'Jobs', 'Panel', 'Impact', 'Scene', 'Basics', 'Profiles', 'Commands', 'Options', 'Microsoft'):
         data = z.read(f'yuru/{name}.class')
         assert struct.unpack('>H', data[6:8])[0] == 61
     assert b'net/minecraft/class_310' in z.read('yuru/Accounts.class')

@@ -22,7 +22,10 @@ public class Overlay {
   public static DrawContext d;
 
   public static void blur(DrawContext ctx) {
-    if (!on("Motion Blur") || mc().player == null || mc().currentScreen != null) {
+    if (!on("Motion Blur")
+        || mc().player == null
+        || flag("blurMove") && mc().player.getVelocity().horizontalLength() < .001
+        || mc().currentScreen != null) {
       valid = false;
       return;
     }
@@ -118,7 +121,7 @@ public class Overlay {
   public static void draw(DrawContext ctx, float delta) {
     var c = mc();
     var p = c.player;
-    if (p == null || c.world == null || c.currentScreen instanceof Panel) return;
+    if (p == null || c.world == null) return;
     d = ctx;
     w = d.getScaledWindowWidth();
     h = d.getScaledWindowHeight();
@@ -130,7 +133,7 @@ public class Overlay {
           c.textRenderer,
           String.format(
               Locale.ROOT,
-              "%.1f  %.1f  %.1f   %s   %.1f m/s",
+              flag("xyzOnly") ? "%.1f  %.1f  %.1f" : "%.1f  %.1f  %.1f   %s   %.1f m/s",
               p.getX(),
               p.getY(),
               p.getZ(),
@@ -154,7 +157,10 @@ public class Overlay {
         var pos = e.getLerpedPos(delta);
         double dist = p.distanceTo(e);
         if (on("ESP") && dist <= num("ESP", 64) && target(e, "ESP")) {
-          Scene.box(e.getBoundingBox().offset(pos.subtract(e.getPos())));
+          if (!flag("boxSight") || p.canSee(e))
+            Scene.box(
+                e.getBoundingBox().offset(pos.subtract(e.getPos())),
+                (net.minecraft.entity.LivingEntity) e);
         }
         if (on("Prediction") && dist < 64 && target(e, "Prediction")) {
           var q =
@@ -162,6 +168,7 @@ public class Overlay {
                   pos.add(
                           e.getPos()
                               .subtract(e.prevX, e.prevY, e.prevZ)
+                              .multiply(1, flag("flatPredict") ? 0 : 1, 1)
                               .multiply(num("Prediction", 5)))
                       .add(0, .2, 0));
           if (q != null) d.drawBorder(q.x - 3, q.y - 3, 7, 7, 0xffffc057);
@@ -171,7 +178,7 @@ public class Overlay {
             && e instanceof PlayerEntity
             && dist <= num("Money ESP", 32)) {
           var score = board.getScore(e, obj);
-          if (score != null)
+          if (score != null && (!flag("hideZero") || score.getScore() != 0))
             label(project(pos.add(0, e.getHeight() + .65, 0)), "$ " + score.getScore(), 0xff80ffc2);
         }
       }
@@ -185,6 +192,7 @@ public class Overlay {
         var q = project(entry.getKey().toCenterPos());
         if (q == null) continue;
         String id = entry.getValue();
+        if (flag("hide." + (id.equals("nether_gold") ? "gold" : id))) continue;
         int color =
             switch (id) {
               case "diamond" -> 0xff56f3ff;
@@ -251,12 +259,13 @@ public class Overlay {
         var at = entity != null ? entity.getPos() : hit.getPos();
         label(
             project(at),
-            String.format(Locale.ROOT, "%.1f m", p.getEyePos().distanceTo(at)),
+            String.format(Locale.ROOT, "%.1f m", p.getEyePos().distanceTo(at))
+                + (flag("showTime") ? String.format(Locale.ROOT, "  %.2f s", (i + 1) / 20d) : ""),
             0xffffcf70);
         break;
       }
       var q = project(end);
-      if (q != null) d.fill(q.x, q.y, q.x + 2, q.y + 2, 0xee89e4ff);
+      if (!flag("impactOnly") && q != null) d.fill(q.x, q.y, q.x + 2, q.y + 2, 0xee89e4ff);
       pos = end;
       v = v.multiply(.99).add(0, -g, 0);
     }

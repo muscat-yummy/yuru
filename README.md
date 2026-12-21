@@ -30,11 +30,14 @@ Java 17 以上が必要です。Fabric API は不要です。Baritone は同梱�
 
 ## Usage
 
-初回は **Standard** で起動します。左下のスイッチで **Advanced** に切り替えると、拡張モジュールと Alt Tool が使えます。
+初回は **Standard** で起動します。左下のスイッチで **Advanced** に切り替えると、拡張モジュールと Alt Tool、Baritone が使えます。
 
 - **Modules** で機能名を検索し、行を選ぶと右側に設定が開きます。よく使う機能は ☆ でお気に入りに登録できます。
 - **Keybinds** では、たとえば `*toggle Zoom,Fullbright` を登録すると、ひとつのキーで両方を切り替えられます。
-- **Alt Tool** では同じウィンドウでサブアカウントを操作できます。<kbd>F8</kbd> で本体に戻ります。
+- **Configs** で設定に名前を付けて JSON で共有できます。受け取ったファイルは Configs にドロップして内容を確認できます。
+- **Alt Tool** でサブの名前を保存し、「参加」を押すと同じワールドに接続します。「操作」で切り替え、<kbd>F8</kbd> で本体に戻ります。
+- **Baritone** で作業するキャラとブロックを選び、複数人に同時に採掘を頼めます。
+- チャットで `*` を入力するとコマンド候補が開きます。<kbd>↑</kbd> <kbd>↓</kbd> で選んで <kbd>Tab</kbd> で補完します。
 
 [モジュールとコマンドのガイド](docs/guide.md) · [Alt Tool の使い方](docs/guide.md#alt-tool)
 

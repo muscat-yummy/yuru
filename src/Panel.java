@@ -15,9 +15,14 @@ public class Panel extends Screen {
   final long start = System.nanoTime();
   long end, frame = start;
   double theme = dark ? 1 : 0, alpha;
-  final String[] pages = {"Modules", "Appearance", "Settings", "Keybinds", "Alt Tool", "About"};
-  final String[] headings = {"モジュール", "外観", "設定", "キー割り当て", "Alt Tool", "情報"};
+  final String[] pages = {
+    "Modules", "Appearance", "Settings", "Keybinds", "Alt Tool", "About", "Baritone", "Configs"
+  };
+  final String[] headings = {
+    "モジュール", "外観", "設定", "キー割り当て", "Alt Tool", "情報", "Baritone", "Configs"
+  };
   final String[] categories = {"すべて", "戦闘", "移動", "描画", "その他"};
+  String details = "";
   int page, category, scroll, limit, listen, pending = -1;
   int W, H, mx, my, ink, muted, card, raised, bg, accent, edge;
   float scale;
@@ -52,12 +57,20 @@ public class Panel extends Screen {
     field = new TextFieldWidget(textRenderer, 0, 0, 260, 12, Text.empty());
     field.setDrawsBackground(false);
     field.setMaxLength(500);
-    field.setChangedListener(s -> scroll = 0);
+    field.setChangedListener(
+        s -> {
+          if (page != 4) {
+            scroll = 0;
+            shown = 0;
+          }
+        });
     field.setPlaceholder(
         Text.literal(
             switch (page) {
               case 3 -> "*toggle Fly,Speed または /home";
-              case 4 -> "サブ名 または サブ名 メッセージ";
+              case 4 -> placeholder();
+              case 6 -> navigate ? "X Y Z  例  120 64 -30" : "ブロック名・ID で検索";
+              case 7 -> "設定の名前";
               default -> "モジュールを検索…";
             }));
   }
@@ -128,7 +141,14 @@ public class Panel extends Screen {
   }
 
   void button(String s, int x, int y, int w, boolean active, Runnable a) {
-    round(x, y, w, 24, 5, active ? raised : over(x, y, w, 24) ? mix(card, raised, .55) : card);
+    round(x, y, w, 24, 5, active || over(x, y, w, 24) ? accent : mix(edge, muted, .35));
+    round(
+        x + 1,
+        y + 1,
+        w - 2,
+        22,
+        4,
+        active ? mix(card, accent, .22) : over(x, y, w, 24) ? raised : mix(card, raised, .5));
     text(s, x + (w - Ui.width(s, 8.6f, false)) / 2, y + 8, active ? ink : muted);
     hit(x, y, w, 24, a);
   }
@@ -178,7 +198,9 @@ public class Panel extends Screen {
       text(
           switch (page) {
             case 3 -> "*toggle Fly,Speed または /home";
-            case 4 -> "サブ名 または サブ名 メッセージ";
+            case 4 -> placeholder();
+            case 6 -> navigate ? "X Y Z  例  120 64 -30" : "ブロック名・ID で検索";
+            case 7 -> "設定の名前";
             default -> "モジュールを検索…";
           },
           x + 10,
@@ -291,6 +313,13 @@ public class Panel extends Screen {
         arc(6, 15, 5.3f, pi, 2 * pi);
         arc(11, 5, 2.6f, -pi / 2, pi / 2);
         arc(11, 14.5f, 4.3f, -1.36, 0);
+      }
+      case 6 -> {
+        path(1, 14, 11, 4, 13, 6, 3, 16, 1, 14);
+        path(4, 1, 9, 1, 15, 7, 15, 12);
+      }
+      case 7 -> {
+        path(1, 3, 6, 3, 8, 5, 15, 5, 15, 14, 1, 14, 1, 3);
       }
       case 5 -> {
         arc(8, 8, 7, 0, 2 * pi);
@@ -439,14 +468,14 @@ public class Panel extends Screen {
     com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1, 1, 1, 1);
     com.mojang.blaze3d.systems.RenderSystem.disableBlend();
     title("Yuru Client", 50, 27, 1.24f);
-    if (!dark && page == 4) {
+    if (!dark && (page == 4 || page == 6)) {
       page = 0;
       listen = scroll = 0;
       input();
     }
     int row = 0;
-    for (int i = 0; i < pages.length; i++) {
-      if (i == 4 && !dark) continue;
+    for (int i : new int[] {0, 1, 2, 3, 7, 4, 6, 5}) {
+      if ((i == 4 || i == 6) && !dark) continue;
       int y = 70 + row++ * 31, id = i;
       if (page == i || over(9, y, 114, 27)) round(9, y, 114, 27, 5, page == i ? raised : card);
       symbol(18, y + 5, i);
@@ -458,6 +487,10 @@ public class Panel extends Screen {
           27,
           () -> {
             page = id;
+            shown = 0;
+            altView = 0;
+            removeName = "";
+            confirm = "";
             until = 0;
             listen = scroll = 0;
             input();
@@ -471,7 +504,7 @@ public class Panel extends Screen {
         dark,
         () -> {
           switchMode();
-          if (!dark && page == 4) {
+          if (!dark && (page == 4 || page == 6)) {
             page = 0;
             listen = 0;
             input();
@@ -487,8 +520,10 @@ public class Panel extends Screen {
               "メニューの配色と動き、ゲーム画面の残像を調整します",
               "起動時のモードとメニューの操作を設定します",
               "よく使う操作やコマンドをひとつのキーにまとめます",
-              "同じウィンドウでアカウントを切り替え、サブに作業を依頼します",
-              "バージョンと実行環境、よく使うコマンドを確認できます"
+              "サブを保存して、遊んでいるワールドに参加させます",
+              "バージョンと実行環境、よく使うコマンドを確認できます",
+              "キャラとブロックを選んで採掘開始。複数人を選べます",
+              "モジュールの設定を JSON で保存・共有します"
             }
             [page],
         headingX,
@@ -583,7 +618,15 @@ public class Panel extends Screen {
       title(n, left + 43, y + 6, 1.02f);
       text(categories[o.cat()], left + 53 + Ui.width(n, 10.1f, true), y + 7, muted);
       text(o.desc(), left + 43, y + 21, muted);
-      hit(left, y, rw, 36, () -> selected = o);
+      hit(
+          left,
+          y,
+          rw,
+          36,
+          () -> {
+            selected = o;
+            details = "";
+          });
       text(
           flag("fav." + n) ? "★" : "☆",
           left + rw - 59,
@@ -596,7 +639,7 @@ public class Panel extends Screen {
     clipTop = -1;
     if (limit > 0)
       round(split - 7, 113 + (int) ((rows * 38 - 26) * shown / limit), 2, 24, 1, muted);
-    int x = split + 14, y = 218;
+    int x = split + 14, y = 213;
     String n = selected.name();
     round(split, 109, 249, H - 125, 7, card);
     round(x, 120, 31, 31, 5, raised);
@@ -609,63 +652,97 @@ public class Panel extends Screen {
         177,
         muted);
     box(x, 197, 221, 1, edge);
-    title("設定", x, 205, 1.05f);
-    if (selected.max() > 0) {
-      slider(n, selected.label(), x, y + 6, 220, selected.min(), selected.max(), selected.def());
-      y += 37;
-    }
-    if (n.equals("KillAura") || n.equals("SilentAim")) {
-      slider("cps", "攻撃速度 (CPS)", x, y + 6, 220, 1, 20, 8);
-      y += 38;
-    }
-    if (n.equals("Criticals")) {
-      String[] labels = {"Packet", "Jump", "Mini Jump"};
-      String[] help = {
-        "ジャンプせず攻撃時だけ位置を調整", "ジャンプ後の下降中に攻撃", "小さく跳んで下降中に攻撃"
-      };
-      int mode = Impact.mode();
-      for (int i = 0; i < 3; i++) {
-        int id = i;
-        button(labels[i], x + i * 74, y + 6, 72, mode == i, () -> put("v.critMode", id));
-      }
-      text(help[mode], x, y + 40, muted);
-      text("KillAura のみ", x, y + 63, ink);
-      toggle("critAuraOnly", x + 192, y + 60, flag("critAuraOnly"), () -> flip("critAuraOnly"));
-      text("攻撃のクールダウン回復時に発動", x, y + 86, muted);
-      y += 103;
-    }
-    if (n.equals("NoFall")) {
-      boolean pulse = flag("fallPulse");
-      button("Packet", x, y + 6, 108, !pulse, () -> put("fallPulse", false));
-      button("Pulse", x + 112, y + 6, 108, pulse, () -> put("fallPulse", true));
-      text(pulse ? "短い落下は通常のままにする" : "下降中の移動に合わせて落下を保護", x, y + 40, ink);
-      text("滑空中・乗り物・水中は対象外", x, y + 60, muted);
-      text("サーバーの設定によっては効きません", x, y + 77, muted);
-      y += 96;
-    }
-    if (n.equals("Fly")) {
-      text("Anti Kick", x, y + 9, ink);
-      toggle("kick", x + 192, y + 6, !flag("noKickGuard"), () -> flip("noKickGuard"));
-      y += 30;
-      text("Packet", x, y + 9, ink);
-      toggle("packet", x + 192, y + 6, flag("flyPacket"), () -> flip("flyPacket"));
-      y += 30;
-    }
-    if (selected.targets()) {
-      text("対象", x, y + 7, ink);
-      for (int i = 0; i < 4; i++) {
-        int k = i, z = x + i * 55;
-        boolean checked = filter(n, i);
-        round(z, y + 23, 10, 10, 2, checked ? accent : edge);
-        if (checked) {
-          line(z + 2, y + 28, z + 4, y + 30, 0xffffff);
-          line(z + 4, y + 30, z + 8, y + 25, 0xffffff);
+    var options = Options.all.getOrDefault(n, List.of());
+    boolean basic =
+        selected.max() > 0 || selected.targets() || n.equals("NoFall") || n.equals("Criticals");
+    boolean expanded = !basic || details.equals(n);
+    if (!options.isEmpty() && basic)
+      action(
+          expanded ? "基本設定に戻る" : "詳細設定",
+          x + 130,
+          168,
+          90,
+          false,
+          () -> details = expanded ? "" : n);
+    title(
+        expanded && n.equals("XRay") ? "表示する鉱石" : expanded && basic ? "詳細設定" : "設定", x, 202, 1.05f);
+    if (expanded) {
+      int i = 0;
+      for (var opt : options) {
+        if (n.equals("XRay")) {
+          int u = x + 112 * (i % 2), v = y + 1 + 24 * (i / 2);
+          button(
+              opt.title().replace("を隠す", ""), u, v, 106, !flag(opt.key()), () -> flip(opt.key()));
+          i++;
+          continue;
         }
-        text(kinds[i], z + 12, y + 24, muted);
-        hit(z, y + 18, 54, 21, () -> put(n + "." + k, !checked));
+        if (opt.max() > 0) {
+          slider(opt.key(), opt.title(), x, y + 4, 220, opt.min(), opt.max(), opt.def());
+          y += 35;
+        } else {
+          text(opt.title(), x, y + 9, ink);
+          toggle(opt.key(), x + 191, y + 5, flag(opt.key()), () -> flip(opt.key()));
+          y += 25;
+        }
       }
-      y += 43;
+      if (n.equals("XRay")) y += 121;
+    } else {
+      if (selected.max() > 0) {
+        slider(n, selected.label(), x, y + 6, 220, selected.min(), selected.max(), selected.def());
+        y += 34;
+      }
+      if (n.equals("KillAura") || n.equals("SilentAim")) {
+        slider("cps", "攻撃速度  /  0 で自動", x, y + 6, 220, 0, 20, 0);
+        y += 33;
+      }
+      if (n.equals("Criticals")) {
+        String[] labels = {"Packet", "Jump", "Mini Jump"};
+        String[] help = {"ジャンプせず攻撃時だけ位置を調整", "ジャンプ後の下降中に攻撃", "小さく跳んで下降中に攻撃"};
+        int mode = Impact.mode();
+        for (int i = 0; i < 3; i++) {
+          int id = i;
+          button(labels[i], x + i * 74, y + 6, 72, mode == i, () -> put("v.critMode", id));
+        }
+        text(help[mode], x, y + 40, muted);
+        text("KillAura のみ", x, y + 63, ink);
+        toggle("critAuraOnly", x + 192, y + 60, flag("critAuraOnly"), () -> flip("critAuraOnly"));
+        text("攻撃のクールダウン回復時に発動", x, y + 86, muted);
+        y += 103;
+      }
+      if (n.equals("NoFall")) {
+        boolean pulse = flag("fallPulse");
+        button("Packet", x, y + 6, 108, !pulse, () -> put("fallPulse", false));
+        button("Pulse", x + 112, y + 6, 108, pulse, () -> put("fallPulse", true));
+        text(pulse ? "短い落下は通常のままにする" : "下降中の移動に合わせて落下を保護", x, y + 40, ink);
+        text(flag("protectGlide") ? "乗り物・水中は対象外" : "滑空中・乗り物・水中は対象外", x, y + 60, muted);
+        text("サーバーの設定によっては効きません", x, y + 77, muted);
+        y += 96;
+      }
+      if (n.equals("Fly") || n.equals("Creative Fly")) {
+        text("Anti Kick", x, y + 9, ink);
+        toggle("kick", x + 192, y + 6, !flag("noKickGuard"), () -> flip("noKickGuard"));
+        y += 30;
+        text("Packet", x, y + 9, ink);
+        toggle("packet", x + 192, y + 6, flag("flyPacket"), () -> flip("flyPacket"));
+        y += 30;
+      }
+      if (selected.targets()) {
+        text("対象", x, y + 7, ink);
+        for (int i = 0; i < 4; i++) {
+          int k = i, z = x + (i == 0 ? 0 : 62 + (i - 1) * 52);
+          boolean checked = filter(n, i);
+          round(z, y + 23, 10, 10, 2, checked ? accent : edge);
+          if (checked) {
+            line(z + 2, y + 28, z + 4, y + 30, 0xffffff);
+            line(z + 4, y + 30, z + 8, y + 25, 0xffffff);
+          }
+          text(kinds[i], z + 12, y + 24, muted);
+          hit(z, y + 18, 54, 21, () -> put(n + "." + k, !checked));
+        }
+        y += 43;
+      }
     }
+    y = H - 83;
     button(
         listen == 3 ? "キーを押して割り当て…" : "キー割り当て   " + binding(n),
         x,
@@ -673,8 +750,7 @@ public class Panel extends Screen {
         220,
         false,
         () -> listen = 3);
-    button(
-        on(n) ? "有効   •   オフにする" : "無効   •   オンにする", x, y + 34, 220, on(n), () -> flip("on." + n));
+    action(on(n) ? "オフにする" : "オンにする", x, y + 34, 220, true, () -> flip("on." + n));
   }
 
   String keyName(int key) {
@@ -763,6 +839,8 @@ public class Panel extends Screen {
       case 3 -> bindings();
       case 4 -> accounts();
       case 5 -> about();
+      case 6 -> mining();
+      case 7 -> configs();
     }
     if (System.nanoTime() < until) {
       int w = Ui.width(notice, 8.6f, false) + 32, x = left + (total - w) / 2;
@@ -909,7 +987,10 @@ public class Panel extends Screen {
       note("このキーは予約されています");
       return;
     }
-    String cmd = kind == 3 ? "*toggle " + selected.name() : field.getText().strip();
+    String cmd =
+        kind == 4
+            ? "*config load " + configName
+            : kind == 3 ? "*toggle " + selected.name() : field.getText().strip();
     if (cfg.containsKey("key." + k) && (kind == 1 || !cmd.equals(cfg.getProperty("key." + k)))) {
       note("使用中のキーです。Keybinds から解除できます");
       return;
@@ -963,15 +1044,17 @@ public class Panel extends Screen {
       center("まだキーが登録されていません", left, 313, lw, ink);
       center("上の入力欄から最初の操作を追加", left, 333, lw, muted);
     }
-    for (int i = scroll; i < Math.min(keys.size(), scroll + count); i++) {
+    listStart(x, 261, w, count, 33, keys.size());
+    for (int i = (int) shown; i < Math.min(keys.size(), (int) shown + count + 1); i++) {
       String k = keys.get(i), v = cfg.getProperty(k);
-      int y = 261 + 33 * (i - scroll);
+      int y = 261 + (int) Math.round(33 * (i - shown));
       round(x, y, 58, 24, 4, raised);
       center(fit(keyName(Integer.parseInt(k.substring(4))), 50), x, y + 8, 58, ink);
       text(fit(v, w - 124), x + 66, y + 8, serverMacro(v) ? color(0x914300, 0xffbd76) : ink);
       hit(x, y, w - 54, 24, () -> field.setText(v));
       action("解除", left + lw - 63, y, 48, false, () -> cfg.remove(k));
     }
+    unclip();
     panel(right, 73, rw, 189, "入力例");
     text("選択すると入力欄に反映されます", r, 108, muted);
     String[] examples = {
@@ -992,114 +1075,635 @@ public class Panel extends Screen {
     text("サーバーにコマンドを送信", r + 40, 344, ink);
   }
 
-  void accounts() {
-    int x = left + 15, r = right + 15, w = lw - 30, b = rw - 30;
-    panel(left, 73, lw, 118, "アカウント");
-    pill("F8   本体に戻る", left + lw - 107, 83, 92);
-    drawField(x, 110, w);
-    String value = field.getText().strip(), user = value.split(" ", 2)[0];
-    int third = (w - 12) / 3;
-    String[] names = {"サブ追加", "切り替え", "同じ鯖へ"};
-    for (int i = 0; i < 3; i++) {
-      String cmd = new String[] {"*offline ", "*change ", "*join "}[i];
-      action(
-          names[i],
-          x + i * (third + 6),
-          148,
-          third,
-          i == 0,
-          () -> {
-            if (!user.matches("[a-zA-Z0-9_]{1,16}")) note("アカウント名を入力してください");
-            else run(cmd + user);
-          });
-    }
-    int bottom = Math.max(388, H - 25);
-    panel(left, 201, lw, bottom - 201, "アカウント一覧");
-    pill(Alt.peers.size() + " 件", left + lw - 68, 211, 53);
-    int count = (bottom - 267) / 40;
-    limit = Math.max(0, Alt.peers.size() - count);
-    scroll = Math.min(scroll, limit);
-    if (Alt.peers.isEmpty()) {
-      badgeIcon(4, left + lw / 2 - 15, 245);
-      center("接続中のサブはありません", left, 287, lw, ink);
-      center("オフライン名を入力して「サブ追加」を選択", left, 307, lw, muted);
-      center("同じウィンドウ内で操作を切り替えられます", left, 324, lw, muted);
-    }
-    int index = 0;
-    for (var e : Alt.peers.entrySet()) {
-      if (index++ < scroll) continue;
-      if (index > scroll + count) break;
-      String n = e.getKey();
-      int y = 238 + 40 * (index - scroll - 1);
-      boolean managed = Accounts.slots.containsKey(n),
-          active = managed && Accounts.slots.get(n) == Accounts.active;
-      round(x, y, w, 36, 5, n.equalsIgnoreCase(user) || over(x, y, w, 36) ? raised : bg);
-      title(fit(n, w - 136), x + 8, y + 5, .96f);
-      text(
-          fit(Jobs.states.getOrDefault(n, e.getValue().isEmpty() ? "待機中" : e.getValue()), w - 136),
-          x + 8,
-          y + 20,
-          muted);
-      hit(x, y, w, 36, () -> field.setText(n));
-      action(
-          active ? "操作中" : "操作する",
-          x + w - 121,
-          y + 6,
-          64,
-          !active,
-          () -> {
-            if (!active) run("*change " + n);
-          });
-      if (managed && Accounts.slots.get(n) != Accounts.root)
-        action("退出", x + w - 52, y + 6, 46, false, () -> run("*leave " + n));
-    }
-    text(fit(Alt.status.isBlank() ? "一覧の名前を選ぶと操作対象に設定されます" : Alt.status, w), x, bottom - 22, muted);
-    panel(right, 73, rw, 170, "Baritone");
-    pill(user.isEmpty() ? "対象未選択" : fit(user, 90), right + rw - 118, 83, 103);
-    String[] labels = {"採掘開始", "一時停止", "再開", "停止", "状態", "全員停止"};
-    String[] commands = {
-      "mine diamond_ore deepslate_diamond_ore", "pause", "resume", "stop", "status", "stop"
+  int altView, workerScroll, workerLimit;
+  double workerShown;
+  String removeName = "";
+  String chosen = "", block = "diamond_ore", configName = "";
+  Set<String> workers = new LinkedHashSet<>();
+
+  String placeholder() {
+    return switch (altView) {
+      case 1 -> "Microsoft アプリのクライアント ID";
+      case 2 -> chosen + " から送るメッセージ";
+      default -> "サブの名前";
     };
-    for (int i = 0; i < 6; i++) {
-      int j = i;
-      action(
-          labels[i],
-          r + (i % 3) * ((b + 6) / 3),
-          111 + 31 * (i / 3),
-          (b - 12) / 3,
-          false,
-          () -> {
-            if (user.isEmpty() && j != 5) note("先にアカウントを選択してください");
-            else run("*bot " + (j == 5 ? "all" : user) + " " + commands[j]);
-          });
+  }
+
+  void view(int i) {
+    altView = i;
+    input();
+    if (i == 1) field.setText(cfg.getProperty("msClient", ""));
+    if (i == 2) {
+      field.setMaxLength(256);
+      field.setFocused(true);
     }
-    text("左に「名前 本文」または「名前 mine stone」", r, 177, muted);
+  }
+
+  void clip(int x, int y, int w, int h) {
+    clipTop = y;
+    clipBottom = y + h;
+    g.enableScissor(
+        (int) (x * scale),
+        (int) (y * scale),
+        (int) Math.ceil((x + w) * scale),
+        (int) Math.ceil((y + h) * scale));
+  }
+
+  void unclip() {
+    g.disableScissor();
+    clipTop = -1;
+  }
+
+  double smooth(double now, int target) {
+    return Math.abs(now - target) < .004 ? target : now + (target - now) * step;
+  }
+
+  void listStart(int x, int y, int width, int rows, int height, int size) {
+    limit = Math.max(0, size - rows);
+    scroll = Math.min(scroll, limit);
+    shown = smooth(Math.min(shown, limit), scroll);
+    clip(x, y, width, rows * height);
+    if (limit > 0)
+      round(x + width - 3, y + (int) (shown * (rows * height - 21) / limit), 2, 20, 1, muted);
+  }
+
+  void accounts() {
+    int x = left + 15, w = lw - 30, r = right + 15, b = rw - 30;
+    panel(left, 73, lw, H - 92, "保存したサブ");
+    action("本体に戻る  F8", x + w - 93, 81, 93, false, () -> Accounts.back());
+    var users = new ArrayList<>(Accounts.saved());
+    for (String n : Alt.peers.keySet())
+      if (!users.contains(n) && !n.equalsIgnoreCase(Accounts.hostName())) users.add(n);
+    if (users.isEmpty()) {
+      center("右で名前を保存すると、ここに並びます", left, 177, lw, muted);
+    }
+    int count = (H - 167) / 44;
+    listStart(x, 116, w, count, 44, users.size());
+    for (int i = (int) shown; i < Math.min(users.size(), (int) shown + count + 1); i++) {
+      String name = users.get(i);
+      int y = 116 + (int) Math.round((i - shown) * 44);
+      var slot = Accounts.slots.get(name);
+      boolean external = slot == null && Alt.linked() && Alt.peers.containsKey(name);
+      boolean online = slot != null ? slot.ready() : external && !Alt.peers.get(name).isBlank();
+      boolean ms = "ms".equals(cfg.getProperty("alt." + name));
+      round(
+          x, y, w - 7, 40, 5, chosen.equals(name) ? mix(card, accent, .18) : mix(card, raised, .4));
+      title(name, x + 8, y + 6, 1);
+      text(
+          (ms ? "Microsoft  " : "") + (online ? "参加中" : slot != null ? "接続中" : "未参加"),
+          x + 8,
+          y + 23,
+          online ? accent : muted);
+      int u = x + w - 156;
+      if (external) {
+        action(
+            online ? "操作" : "本体と同じサーバーへ",
+            u + 5,
+            y + 8,
+            138,
+            true,
+            () -> run((online ? "*change " : "*join ") + name));
+      } else if (online) {
+        action("操作", u, y + 8, 44, false, () -> run("*change " + name));
+        action(
+            "チャット",
+            u + 48,
+            y + 8,
+            52,
+            true,
+            () -> {
+              chosen = name;
+              view(2);
+            });
+        action("退出", u + 104, y + 8, 39, false, () -> run("*leave " + name));
+      } else if (slot == null) {
+        action(
+            ms && !Microsoft.sessions.containsKey(name) ? "再認証" : "参加",
+            u + 19,
+            y + 8,
+            66,
+            true,
+            () -> {
+              if (ms && !Microsoft.sessions.containsKey(name)) {
+                view(1);
+                return;
+              }
+              run("*join " + name);
+              note(fit(Alt.status, w));
+            });
+        action(
+            name.equals(removeName) ? "削除確定" : "削除",
+            u + 90,
+            y + 8,
+            53,
+            false,
+            () -> {
+              if (!removeName.equals(name)) {
+                removeName = name;
+                note("もう一度押すと削除します");
+                return;
+              }
+              removeName = "";
+              cfg.remove("alt." + name);
+              Microsoft.sessions.remove(name);
+              save();
+            });
+      }
+    }
+    unclip();
+    text(fit(Alt.status.isBlank() ? "参加すると本体と同じワールドに入ります" : Alt.status, w), x, H - 44, muted);
+    panel(right, 73, rw, 179, altView == 2 ? "チャット  /  " + chosen : "サブを追加");
+    if (altView == 2) {
+      drawField(r, 116, b);
+      action("戻る", r, 151, 62, false, () -> view(0));
+      action(
+          "送信",
+          r + 68,
+          151,
+          b - 68,
+          true,
+          () -> {
+            if (Accounts.chat(chosen + " " + field.getText())) field.setText("");
+          });
+      text("通常のチャットをサーバーに送信", r, 193, muted);
+    } else {
+      button("オフライン", r, 106, b / 2 - 2, altView == 0, () -> view(0));
+      button("Microsoft", r + b / 2 + 2, 106, b / 2 - 2, altView == 1, () -> view(1));
+      drawField(r, 139, b);
+      if (altView == 0) {
+        action(
+            "名前を保存",
+            r,
+            172,
+            b,
+            true,
+            () -> {
+              String n = field.getText().strip();
+              if (n.equalsIgnoreCase(Accounts.hostName())) {
+                note("本体と別の名前を指定");
+                return;
+              }
+              if (!n.matches("[a-zA-Z0-9_]{1,16}")) {
+                note("英数字と _ で 1 ～ 16 文字");
+                return;
+              }
+              if (Accounts.saved().stream().anyMatch(n::equalsIgnoreCase)) {
+                note("登録済み");
+                return;
+              }
+              run("*offline " + n);
+              field.setText("");
+              scroll = Accounts.saved().indexOf(n);
+            });
+        text("保存後、左の「参加」で接続", r, 212, muted);
+      } else {
+        String code = Microsoft.code;
+        action(
+            code.isEmpty() ? Microsoft.busy ? "認証中" : "ログイン" : code + " をコピーして開く",
+            r,
+            172,
+            b,
+            true,
+            () -> {
+              if (code.isEmpty()) Microsoft.start(field.getText().strip());
+              else {
+                copy(code);
+                net.minecraft.util.Util.getOperatingSystem()
+                    .open("https://microsoft.com/devicelogin");
+              }
+            });
+        text(fit(Microsoft.message, b), r, 205, ink);
+        text("名前を保存します。再起動後は再認証", r, 224, muted);
+      }
+    }
+    panel(right, 262, rw, 126, "接続オプション");
+    text("別ウィンドウの Yuru と連携", r, 299, ink);
+    toggle("link", r + b - 29, 296, Alt.linked(), () -> flip("link"));
+    text("AuthMe 自動登録・ログイン", r, 326, ink);
+    toggle("auth", r + b - 29, 323, flag("auth"), () -> flip("auth"));
+    text("専用パスワードは .yuru-client に平文保存", r, 354, color(0x914300, 0xffbe80));
+  }
+
+  List<String> ores = List.of();
+  String query = null;
+
+  void task(String cmd) {
+    if (workers.isEmpty()) {
+      note("左から作業するキャラを選択");
+      return;
+    }
+    for (String name : workers) run("*bot " + name + " " + cmd);
+    note(workers.size() + " 人に指示を送信");
+  }
+
+  boolean pairedOres = false, navigate;
+
+  String mineCommand() {
+    String id = block.startsWith("deepslate_") ? block.substring(10) : block;
+    if (pairedOres && id.endsWith("_ore") && Commands.blocks().contains("deepslate_" + id))
+      return "mine " + id + " deepslate_" + id;
+    return "mine " + block;
+  }
+
+  void mining() {
+    int x = left + 15, w = lw - 30, r = right + 15, b = rw - 30;
+    panel(left, 73, lw, H - 92, "作業するキャラ");
+    List<String> names = new ArrayList<>();
+    if (mc().player != null) names.add(Accounts.hostName());
+    for (String name : Alt.peers.keySet())
+      if (!names.contains(name)
+          && (Accounts.slots.containsKey(name)
+              ? Accounts.slots.get(name).ready()
+              : Alt.linked() && !Alt.peers.get(name).isBlank())) names.add(name);
+    workers.retainAll(names);
     action(
-        "チャット送信",
-        r + b / 2 + 3,
-        202,
-        b / 2 - 3,
-        true,
-        () -> {
-          if (Accounts.chat(field.getText())) field.setText(user + " ");
-        });
-    action(
-        "指示を実行",
-        r,
-        202,
-        b / 2 - 3,
+        "サブ全員",
+        x + w - 120,
+        80,
+        68,
         false,
         () -> {
-          if (!value.contains(" ")) note("名前の後に指示を入力してください");
-          else run("*bot " + value);
+          workers.clear();
+          workers.addAll(names);
+          workers.remove(Accounts.hostName());
         });
-    panel(right, 253, rw, 135, "接続設定");
-    text("外部連携", r, 295, ink);
-    toggle("link", r + b - 29, 292, Alt.linked(), () -> flip("link"));
-    text("AuthMe 自動登録・ログイン", r, 323, ink);
-    toggle("auth", r + b - 29, 320, flag("auth"), () -> flip("auth"));
-    text("専用パスワードは .yuru-client に平文保存", r, 348, color(0x914300, 0xffbe80));
-    text("信頼できる環境でのみ有効にしてください", r, 364, muted);
+    action("解除", x + w - 46, 80, 46, false, workers::clear);
+    int count = (H - 282) / 34;
+    workerLimit = Math.max(0, names.size() - count);
+    workerScroll = Math.min(workerLimit, workerScroll);
+    workerShown = smooth(Math.min(workerShown, workerLimit), workerScroll);
+    clip(x, 114, w, count * 34);
+    for (int i = (int) workerShown;
+        i < Math.min(names.size(), (int) workerShown + count + 1);
+        i++) {
+      String name = names.get(i);
+      int y = 114 + (int) Math.round(34 * (i - workerShown));
+      boolean selected = workers.contains(name);
+      round(
+          x,
+          y,
+          w,
+          30,
+          5,
+          selected ? mix(card, accent, .25) : over(x, y, w, 30) ? raised : mix(card, raised, .4));
+      round(x + 9, y + 9, 12, 12, 3, selected ? accent : muted);
+      if (selected) {
+        line(x + 11, y + 15, x + 14, y + 18, card);
+        line(x + 14, y + 18, x + 19, y + 12, card);
+      } else round(x + 10, y + 10, 10, 10, 2, card);
+      text(name + (i == 0 ? "  (本体)" : ""), x + 30, y + 11, ink);
+      text(
+          fit(Jobs.states.getOrDefault(name, i == 0 ? Jobs.state() : "待機中"), 85),
+          x + w - 90,
+          y + 11,
+          muted);
+      hit(
+          x,
+          y,
+          w,
+          30,
+          () -> {
+            if (!workers.remove(name)) workers.add(name);
+          });
+    }
+    unclip();
+    if (names.size() < 2) text("Alt Tool でサブを参加させると追加されます", x, 163, muted);
+    int y = H - 147;
+    int extra = (w - 10) / 3;
+    action(
+        "ここに呼ぶ",
+        x,
+        y + 80,
+        extra,
+        false,
+        () -> {
+          if (mc().player != null) {
+            var pos = mc().player.getBlockPos();
+            task("goto " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+          }
+        });
+    action("農作業", x + extra + 5, y + 80, extra, false, () -> task("farm"));
+    action("探索", x + 2 * extra + 10, y + 80, extra, false, () -> task("explore"));
+    var item =
+        net.minecraft.registry.Registries.BLOCK.get(new net.minecraft.util.Identifier(block));
+    text(
+        fit(workers.size() + " 人  /  " + (navigate ? "移動" : item.getName().getString()), w - 121),
+        x,
+        y,
+        ink);
+    if (!navigate) {
+      text("深層鉱石も含む", x + w - 110, y, muted);
+      toggle("pair", x + w - 29, y - 3, pairedOres, () -> pairedOres = !pairedOres);
+    }
+    if (!navigate) action("選んだキャラで採掘開始", x, y + 21, w, true, () -> task(mineCommand()));
+    else
+      action(
+          "ブロック選択に戻る",
+          x,
+          y + 21,
+          w,
+          false,
+          () -> {
+            navigate = false;
+            input();
+            scroll = 0;
+            shown = 0;
+          });
+    int d = (w - 10) / 3;
+    action("一時停止", x, y + 51, d, false, () -> task("pause"));
+    action("再開", x + d + 5, y + 51, d, false, () -> task("resume"));
+    action("停止", x + 2 * d + 10, y + 51, d, false, () -> task("stop"));
+    panel(right, 73, rw, H - 92, navigate ? "移動先" : "採掘するブロック");
+    action(
+        navigate ? "ブロック選択へ" : "座標へ移動",
+        r + b - 87,
+        80,
+        87,
+        false,
+        () -> {
+          navigate = !navigate;
+          input();
+          scroll = 0;
+          shown = 0;
+        });
+    if (navigate) {
+      drawField(r, 116, b);
+      action(
+          "現在地を入力",
+          r,
+          148,
+          b / 2 - 3,
+          false,
+          () -> {
+            if (mc().player != null) {
+              var pos = mc().player.getBlockPos();
+              field.setText(pos.getX() + " " + pos.getY() + " " + pos.getZ());
+            }
+          });
+      action(
+          "貼り付け",
+          r + b / 2 + 3,
+          148,
+          b / 2 - 3,
+          false,
+          () -> field.setText(client.keyboard.getClipboard().strip()));
+      action(
+          "選んだキャラを移動",
+          r,
+          184,
+          b,
+          true,
+          () -> {
+            var coords = field.getText().strip().split("[,、\\s]+");
+            if (coords.length != 3) {
+              note("X Y Z の順に整数を入力");
+              return;
+            }
+            try {
+              int a = Integer.parseInt(coords[0]),
+                  h = Integer.parseInt(coords[1]),
+                  z = Integer.parseInt(coords[2]);
+              task("goto " + a + " " + h + " " + z);
+            } catch (NumberFormatException ex) {
+              note("座標は整数で入力");
+            }
+          });
+      box(r, 228, b, 1, edge);
+      title("本体を追いかける", r, 246, 1.05f);
+      text("選んだサブが本体に追従します", r, 268, muted);
+      action(
+          "追従を開始",
+          r,
+          292,
+          b,
+          false,
+          () -> {
+            if (workers.contains(Accounts.hostName())) {
+              note("サブだけを選択");
+              return;
+            }
+            task("follow player " + Accounts.hostName());
+          });
+      return;
+    }
+    drawField(r, 109, b);
+    String q = field.getText().strip().toLowerCase(Locale.ROOT);
+    if (!q.equals(query)) {
+      query = q;
+      ores =
+          Commands.blocks().stream()
+              .filter(
+                  k ->
+                      k.contains(q)
+                          || net.minecraft.registry.Registries.BLOCK
+                              .get(new net.minecraft.util.Identifier(k))
+                              .getName()
+                              .getString()
+                              .toLowerCase(Locale.ROOT)
+                              .contains(q))
+              .sorted(
+                  Comparator.comparingInt(
+                      k ->
+                          k.equals("diamond_ore")
+                              ? 0
+                              : k.equals("deepslate_diamond_ore")
+                                  ? 1
+                                  : k.equals("ancient_debris") ? 2 : k.endsWith("_ore") ? 3 : 4))
+              .toList();
+      shown = scroll = 0;
+    }
+    int rows = (H - 166) / 31;
+    listStart(r, 144, b, rows, 31, ores.size());
+    if (ores.isEmpty()) text("一致するブロックがありません", r, 155, muted);
+    for (int i = (int) shown; i < Math.min(ores.size(), (int) shown + rows + 1); i++) {
+      String k = ores.get(i);
+      var a = net.minecraft.registry.Registries.BLOCK.get(new net.minecraft.util.Identifier(k));
+      int yy = 144 + (int) Math.round((i - shown) * 31);
+      round(
+          r,
+          yy,
+          b - 6,
+          28,
+          5,
+          k.equals(block)
+              ? mix(card, accent, .3)
+              : over(r, yy, b - 6, 28) ? raised : mix(card, raised, .32));
+      if (alpha > .4) g.drawItem(new net.minecraft.item.ItemStack(a), r + 6, yy + 6);
+      text(fit(a.getName().getString(), b - 42), r + 31, yy + 5, ink);
+      text(fit(k, b - 42), r + 31, yy + 16, muted);
+      hit(r, yy, b - 6, 28, () -> block = k);
+    }
+    unclip();
+  }
+
+  List<String> files;
+  Map<String, String> preview;
+  int previewPage;
+  String confirm = "";
+
+  boolean savedPreview;
+
+  @Override
+  public void filesDragged(List<java.nio.file.Path> paths) {
+    if (page != 7) return;
+    if (paths.size() != 1) {
+      note("JSON を 1 件ずつドロップ");
+      return;
+    }
+    try {
+      var file = paths.get(0);
+      preview = Profiles.parse(Profiles.readFile(file));
+      savedPreview = false;
+      previewPage = 0;
+      confirm = "";
+      configName = file.getFileName().toString();
+      field.setText(configName.substring(0, configName.length() - 5));
+      note("内容を確認してから適用");
+    } catch (Exception ex) {
+      preview = null;
+      note("この JSON は読み込めません");
+    }
+  }
+
+  void preview(String name) {
+    try {
+      String data = name == null ? client.keyboard.getClipboard() : Profiles.read(name);
+      preview = Profiles.parse(data);
+      savedPreview = name != null;
+      previewPage = 0;
+      configName = name == null ? "クリップボード" : name;
+      confirm = "";
+      if (name != null) field.setText(name);
+    } catch (Exception e) {
+      preview = null;
+      note("この JSON は読み込めません");
+    }
+  }
+
+  void configs() {
+    int x = left + 15, w = lw - 30, r = right + 15, b = rw - 30;
+    if (files == null) files = Profiles.names();
+    panel(left, 73, lw, H - 92, "保存した設定");
+    action(
+        "フォルダを開く",
+        x + w - 142,
+        80,
+        94,
+        false,
+        () -> {
+          try {
+            java.nio.file.Files.createDirectories(Profiles.dir);
+            net.minecraft.util.Util.getOperatingSystem().open(Profiles.dir.toFile());
+          } catch (Exception e) {
+            note("フォルダを開けません");
+          }
+        });
+    action("更新", x + w - 44, 80, 44, false, () -> files = null);
+    drawField(x, 115, w - 95);
+    String displayName = field.getText().strip();
+    action(
+        confirm.equals(displayName) && !displayName.isBlank() ? "上書き確定" : "現在値を保存",
+        x + w - 90,
+        115,
+        90,
+        true,
+        () -> {
+          try {
+            String name = field.getText().strip();
+            if (Profiles.names().contains(name) && !name.equals(confirm)) {
+              confirm = name;
+              note("もう一度押すと上書きします");
+              return;
+            }
+            Profiles.write(name, Profiles.json(), name.equals(confirm));
+            files = Profiles.names();
+            preview(name);
+            note("保存しました");
+          } catch (Exception e) {
+            note(
+                e instanceof IllegalArgumentException
+                    ? "名前は文字・数字・空白・_・- で 1 ～ 48 文字"
+                    : "ファイルを書き込めません");
+          }
+        });
+    if (files.isEmpty()) text("名前を付けて、今の設定を保存", x, 163, muted);
+    int rows = (H - 188) / 32;
+    listStart(x, 155, w, rows, 32, files.size());
+    for (int i = (int) shown; i < Math.min(files.size(), (int) shown + rows + 1); i++) {
+      String n = files.get(i);
+      int y = 155 + (int) Math.round((i - shown) * 32);
+      action(
+          fit(n + ".json", w - 29),
+          x,
+          y,
+          w - 8,
+          n.equals(configName) && preview != null,
+          () -> preview(n));
+    }
+    unclip();
+    panel(right, 73, rw, H - 92, "共有と読み込み");
+    action("現在の JSON をコピー", r, 111, b, false, () -> copy(Profiles.json()));
+    action("コピーした JSON を確認", r, 141, b, false, () -> preview(null));
+    text("アカウント・キー割り当ては含みません", r, 176, muted);
+    box(r, 198, b, 1, edge);
+    if (preview != null) {
+      title(fit(configName, b - 12), r, 211, 1);
+      var enabled =
+          mods.keySet().stream().filter(n -> "true".equals(preview.get("on." + n))).toList();
+      text("オンになる設定   " + enabled.size() + " 件", r, 232, ink);
+      var visible = new ArrayList<String>();
+      String line = "";
+      for (var module : enabled) {
+        String next = line.isEmpty() ? module : line + ", " + module;
+        if (Ui.width(next, 8.6f, false) > b) {
+          visible.add(line);
+          line = module;
+        } else line = next;
+      }
+      visible.add(line);
+      int pages = (visible.size() + 1) / 2;
+      if (pages > 1) {
+        action(
+            "前",
+            r + b - 86,
+            221,
+            27,
+            false,
+            () -> previewPage = Math.floorMod(previewPage - 1, pages));
+        center((previewPage + 1) + "/" + pages, r + b - 58, 229, 30, muted);
+        action("次", r + b - 27, 221, 27, false, () -> previewPage = (previewPage + 1) % pages);
+      }
+      for (int j = 0; j < 2 && previewPage * 2 + j < visible.size(); j++)
+        text(visible.get(previewPage * 2 + j), r, 249 + j * 14, muted);
+      text("Advanced 専用機能は Standard では停止", r, 281, muted);
+      action(
+          "この設定を適用",
+          r,
+          H - 113,
+          b,
+          true,
+          () -> {
+            Profiles.apply(preview);
+            note("設定を適用しました");
+          });
+    } else {
+      text("左から設定を選ぶか、ここに", r, 221, muted);
+      text("JSON ファイルをドロップ", r, 240, ink);
+    }
+    if (preview != null && savedPreview)
+      action(listen == 4 ? "キーを押す" : "キーに登録", r, H - 80, b / 2 - 3, false, () -> listen = 4);
+    if (Profiles.undo != null)
+      action(
+          "元に戻す",
+          r + b / 2 + 3,
+          H - 80,
+          b / 2 - 3,
+          false,
+          () -> {
+            Profiles.apply(Profiles.undo);
+            Profiles.undo = null;
+            note("元に戻しました");
+          });
   }
 
   void about() {
@@ -1109,14 +1713,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.5.1", right + rw - 92, 94, 74);
+    pill("v0.6.0", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.5.1 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.6.0 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {
@@ -1186,6 +1790,10 @@ public class Panel extends Screen {
   }
 
   public boolean mouseScrolled(double x, double y, double dx, double dy) {
+    if (page == 6 && x / scale < right) {
+      workerScroll = Math.max(0, Math.min(workerLimit, workerScroll - (int) Math.signum(dy)));
+      return true;
+    }
     scroll = Math.max(0, Math.min(limit, scroll - (int) Math.signum(dy)));
     return true;
   }
@@ -1201,7 +1809,9 @@ public class Panel extends Screen {
       return true;
     }
     if (field.isFocused()) {
-      if (k == 256 || k == 257) field.setFocused(false);
+      if (k == 257 && page == 4 && altView == 2) {
+        if (Accounts.chat(chosen + " " + field.getText())) field.setText("");
+      } else if (k == 256 || k == 257) field.setFocused(false);
       else field.keyPressed(k, scan, mods);
       return true;
     }

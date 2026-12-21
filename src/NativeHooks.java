@@ -71,7 +71,8 @@ abstract class OwnerClient {
 
   @Inject(method = "method_43590", at = @At("HEAD"), cancellable = true)
   private void keys(CallbackInfoReturnable<ProfileKeys> ci) {
-    if (Accounts.identity() != null) ci.setReturnValue(ProfileKeys.MISSING);
+    var keys = Accounts.profileKeys();
+    if (keys != null) ci.setReturnValue(keys);
   }
 
   @Inject(method = "method_18096", at = @At("HEAD"), cancellable = true)

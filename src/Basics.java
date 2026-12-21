@@ -41,13 +41,17 @@ public final class Basics {
       camera = p.getEyePos();
     }
     previous = camera;
-    if (c.currentScreen == null) {
+    if (playing()) {
       var direction =
           new Vec3d(
                   i.movementSideways, (i.jumping ? 1 : 0) - (i.sneaking ? 1 : 0), i.movementForward)
               .normalize()
               .rotateY(-p.getYaw() * MathHelper.RADIANS_PER_DEGREE);
-      camera = camera.add(direction.multiply(num("Freecam", .55)));
+      camera =
+          camera.add(
+              direction.multiply(
+                  num("Freecam", .55)
+                      * (flag("cameraFast") && c.options.sprintKey.isPressed() ? 2 : 1)));
     }
     i.movementForward = i.movementSideways = 0;
     i.jumping =
@@ -75,6 +79,11 @@ public final class Basics {
       return;
     }
     if (server == null) return;
+    if (flag("cancelSneak") && net.minecraft.client.gui.screen.Screen.hasShiftDown()) {
+      server = null;
+      resumeAt = 0;
+      return;
+    }
     if (resumeAt == 0) resumeAt = ticks + (int) (num("AutoReconnect", 10) * 20);
     if (ticks >= resumeAt) {
       var info = server;
@@ -137,7 +146,7 @@ public final class Basics {
         guard = false;
         return y == 0 ? .05 : y;
       }
-      if (ticks % 30 == 0
+      if (ticks % (int) num("guardTime", 30) == 0
           && y >= 0
           && owner.getWorld().isSpaceEmpty(owner, owner.getBoundingBox().offset(0, -.05, 0))) {
         if (flag("flyPacket")) {
@@ -163,21 +172,29 @@ public final class Basics {
     if (on("Compass HUD"))
       Extra.row(
           p.getHorizontalFacing() + "  " + Math.round(MathHelper.wrapDegrees(p.getYaw())) + "°",
-          true,
+          !flag("side.Compass HUD"),
           -1);
     if (on("Speed HUD"))
       Extra.row(
           String.format(
               java.util.Locale.ROOT,
-              "%.2f m/s",
-              20 * Math.hypot(p.getX() - p.prevX, p.getZ() - p.prevZ)),
-          true,
+              flag("km") ? "%.2f km/h" : "%.2f m/s",
+              (flag("km") ? 72 : 20) * Math.hypot(p.getX() - p.prevX, p.getZ() - p.prevZ)),
+          !flag("side.Speed HUD"),
           -1);
     if (on("Biome HUD"))
-      w.getBiome(pos).getKey().ifPresent(k -> Extra.row(k.getValue().getPath(), true, 0xffa4ffbe));
+      w.getBiome(pos)
+          .getKey()
+          .ifPresent(k -> Extra.row(k.getValue().getPath(), !flag("side.Biome HUD"), 0xffa4ffbe));
     if (on("Light HUD"))
       Extra.row(
-          "Light " + w.getLightLevel(net.minecraft.world.LightType.BLOCK, pos), true, 0xffffda88);
+          "Light "
+              + w.getLightLevel(net.minecraft.world.LightType.BLOCK, pos)
+              + (flag("sky")
+                  ? "  Sky " + w.getLightLevel(net.minecraft.world.LightType.SKY, pos)
+                  : ""),
+          !flag("side.Light HUD"),
+          0xffffda88);
     if (on("Nether Coords") && w.getRegistryKey() != net.minecraft.world.World.END) {
       double k =
           w.getDimension().coordinateScale()
@@ -187,7 +204,7 @@ public final class Basics {
               + MathHelper.floor(p.getX() * k)
               + " / "
               + MathHelper.floor(p.getZ() * k),
-          true,
+          !flag("side.Nether Coords"),
           0xffffafa1);
     }
   }
@@ -204,9 +221,9 @@ public final class Basics {
       reel = 0;
     }
     if (p == null || im == null || p.isSpectator() || !p.isAlive()) return;
-    if (!on("Fly")) guard = false;
+    if (!flight()) guard = false;
     if (on("AutoLog")
-        && p.getHealth() + p.getAbsorptionAmount() <= num("AutoLog", 5)
+        && p.getHealth() + (flag("ignoreAbsorb") ? 0 : p.getAbsorptionAmount()) <= num("AutoLog", 5)
         && !c.isInSingleplayer()) {
       server = null;
       put("on.AutoReconnect", false);
@@ -219,8 +236,12 @@ public final class Basics {
         && on("Chest Stealer")
         && ticks % Math.max(1, (int) num("Chest Stealer", 3)) == 0
         && handler.getCursorStack().isEmpty()) {
+      boolean empty = true;
       for (int i = 0; i < chest.getRows() * 9; i++) {
         var stack = chest.getSlot(i).getStack();
+        if (!stack.isEmpty()) empty = false;
+        if (flag("stackOnly") && p.getInventory().getOccupiedSlotWithRoomForStack(stack) == -1)
+          continue;
         if (!stack.isEmpty()
             && (p.getInventory().getEmptySlot() != -1
                 || p.getInventory().getOccupiedSlotWithRoomForStack(stack) != -1)) {
@@ -228,8 +249,9 @@ public final class Basics {
           break;
         }
       }
+      if (empty && flag("closeEmpty")) p.closeHandledScreen();
     }
-    boolean active = c.currentScreen == null && c.isWindowFocused();
+    boolean active = playing();
     boolean defend =
         active
             && on("AutoShield")
@@ -238,7 +260,7 @@ public final class Basics {
             && c.world
                     .getOtherEntities(
                         p,
-                        p.getBoundingBox().expand(4),
+                        p.getBoundingBox().expand(num("defendRange", 4)),
                         e ->
                             e instanceof net.minecraft.entity.mob.HostileEntity
                                 && e.isAlive()
@@ -250,10 +272,13 @@ public final class Basics {
     if (defend && !p.isUsingItem()) im.interactItem(p, Hand.OFF_HAND);
     var hand = p.getMainHandStack();
     boolean worn =
-        on("Tool Saver") && hand.isDamageable() && hand.getMaxDamage() - hand.getDamage() <= 2;
+        on("Tool Saver")
+            && hand.isDamageable()
+            && hand.getMaxDamage() - hand.getDamage() <= num("toolLimit", 2);
     boolean mine =
         active
             && on("AutoMine")
+            && (!flag("mineSneak") || !p.isSneaking())
             && !worn
             && !p.isUsingItem()
             && c.crosshairTarget instanceof BlockHitResult
@@ -267,14 +292,23 @@ public final class Basics {
       var v = boat.getVelocity();
       boat.setVelocity(
           v.x,
-          num("BoatFly", .35) * (p.input.jumping ? 1 : c.options.sprintKey.isPressed() ? -1 : 0),
+          p.input.jumping
+              ? num("BoatFly", .35)
+              : c.options.sprintKey.isPressed()
+                  ? -num("BoatFly", .35)
+                  : flag("boatHover") ? .04 : 0,
           v.z);
     }
-    if (!on("Fly") && !p.hasVehicle()) {
-      if (on("Elytra Fly") && p.isFallFlying())
+    if (!flight() && !p.hasVehicle()) {
+      if (on("Elytra Fly")
+          && p.isFallFlying()
+          && (!flag("elytraForward") || p.input.movementForward > 0))
         p.setVelocity(p.getRotationVec(1).multiply(num("Elytra Fly", .85)));
-      if (on("AutoJump") && p.horizontalCollision && p.isOnGround() && p.input.movementForward > 0)
-        p.jump();
+      if (on("AutoJump")
+          && (!flag("jumpSprint") || p.isSprinting())
+          && p.horizontalCollision
+          && p.isOnGround()
+          && p.input.movementForward > 0) p.jump();
       if (on("Jesus")
           && !p.isSneaking()
           && !p.isSubmergedInWater()
@@ -282,43 +316,63 @@ public final class Basics {
               .getFluidState(BlockPos.ofFloored(p.getX(), p.getY() - .12, p.getZ()))
               .isIn(net.minecraft.registry.tag.FluidTags.WATER)) {
         var v = p.getVelocity();
-        p.setVelocity(v.x, p.input.jumping ? .35 : p.isTouchingWater() ? .12 : .0, v.z);
+        p.setVelocity(
+            v.x, p.input.jumping ? .35 : p.isTouchingWater() ? num("waterRise", .12) : .0, v.z);
       }
     }
     if (p.isUsingItem() || handler != p.playerScreenHandler || !handler.getCursorStack().isEmpty())
       return;
-    if (on("Fast Use") && c.options.useKey.isPressed()) ((yuru.mix.UseAccess) c).yuruDelay(0);
-    if (ticks % 5 == 0) {
+    if (on("Fast Use")
+        && (!flag("placeOnly") || hand.getItem() instanceof BlockItem)
+        && c.options.useKey.isPressed())
+      ((yuru.mix.UseAccess) c).yuruDelay((int) num("useDelay", 0));
+    if (ticks % 5 == 0 || ticks % (int) num("armorDelay", 5) == 0) {
       var inv = p.getInventory();
-      if (on("AutoArmor"))
+      if (on("AutoArmor")
+          && ticks % (int) num("armorDelay", 5) == 0
+          && (!flag("stillArmor") || p.getVelocity().horizontalLength() < .01))
         for (int slot = 0; slot < 4; slot++) {
-          if (!inv.armor.get(slot).isEmpty()) continue;
-          int best = -1, score = -1;
+          var equipped = inv.armor.get(slot);
+          if (!equipped.isEmpty()
+              && (!flag("upgrade")
+                  || !(equipped.getItem() instanceof ArmorItem)
+                  || EnchantmentHelper.hasBindingCurse(equipped)
+                  || inv.getEmptySlot() < 0)) continue;
+          int best = -1, score = armorScore(equipped);
           for (int j = 0; j < 36; j++) {
             var s = inv.getStack(j);
             if (s.getItem() instanceof ArmorItem a
                 && a.getSlotType().getEntitySlotId() == slot
                 && !EnchantmentHelper.hasBindingCurse(s)
-                && a.getProtection() > score) {
+                && armorScore(s) > score) {
               best = j;
-              score = a.getProtection();
+              score = armorScore(s);
             }
           }
           if (best >= 0) {
             im.clickSlot(
-                handler.syncId, best < 9 ? best + 36 : best, 0, SlotActionType.QUICK_MOVE, p);
+                handler.syncId,
+                !equipped.isEmpty() ? 8 - slot : best < 9 ? best + 36 : best,
+                0,
+                SlotActionType.QUICK_MOVE,
+                p);
             return;
           }
         }
-      if (on("AutoReplenish") && hand.isStackable() && hand.getCount() <= num("AutoReplenish", 8)) {
-        for (int i = 9; i < 36; i++) {
-          var s = inv.getStack(i);
-          if (s.getCount() > hand.getCount() && ItemStack.canCombine(hand, s)) {
-            im.clickSlot(handler.syncId, i, inv.selectedSlot, SlotActionType.SWAP, p);
-            return;
+      if (on("AutoReplenish") && ticks % 5 == 0)
+        for (int slot = 0; slot < 9; slot++) {
+          if (!flag("refillAll") && slot != inv.selectedSlot) continue;
+          var refill = inv.getStack(slot);
+          if (refill.isStackable() && refill.getCount() <= num("AutoReplenish", 8)) {
+            for (int i = 9; i < 36; i++) {
+              var s = inv.getStack(i);
+              if (s.getCount() > refill.getCount() && ItemStack.canCombine(refill, s)) {
+                im.clickSlot(handler.syncId, i, slot, SlotActionType.SWAP, p);
+                return;
+              }
+            }
           }
         }
-      }
     }
     if (on("AutoFish") && hand.isOf(Items.FISHING_ROD)) {
       if (reel > 0 && ticks >= reel) {
@@ -326,15 +380,17 @@ public final class Basics {
         reel = 0;
       } else if (reel == 0
           && p.fishHook != null
+          && p.distanceTo(p.fishHook) <= num("fishRange", 32)
           && p.fishHook.isTouchingWater()
           && p.fishHook.getVelocity().y < -.19
           && p.fishHook.age > 30) {
         im.interactItem(p, Hand.MAIN_HAND);
-        reel = ticks + 14;
+        reel = ticks + (int) num("fishDelay", 14);
       }
     } else reel = 0;
     if (on("AutoFarm") && ticks % 4 == 0 && !worn) {
-      if (farm != null
+      if (!flag("noPlant")
+          && farm != null
           && hand.getItem() instanceof AliasedBlockItem
           && c.world.isAir(farm)
           && p.squaredDistanceTo(farm.toCenterPos()) < 16) {
@@ -342,7 +398,9 @@ public final class Basics {
         farm = null;
         return;
       }
-      for (var pos : BlockPos.iterateOutwards(p.getBlockPos(), 3, 1, 3)) {
+      for (var pos :
+          BlockPos.iterateOutwards(
+              p.getBlockPos(), (int) num("farmRange", 3), 1, (int) num("farmRange", 3))) {
         var state = c.world.getBlockState(pos);
         if (state.getBlock() instanceof CropBlock crop
             && crop.isMature(state)
@@ -353,7 +411,10 @@ public final class Basics {
         }
       }
     }
-    if (on("Surround") && hand.getItem() instanceof BlockItem && ticks % 3 == 0) {
+    if (on("Surround")
+        && (!flag("obsidian") || hand.isOf(Items.OBSIDIAN))
+        && hand.getItem() instanceof BlockItem
+        && ticks % 3 == 0) {
       for (Direction side : Direction.Type.HORIZONTAL) {
         var base = p.getBlockPos().offset(side).down();
         if (c.world.getBlockState(base.up()).isReplaceable()
@@ -367,7 +428,12 @@ public final class Basics {
       int radius = (int) num("Nuker", 2);
       for (var pos : BlockPos.iterateOutwards(p.getBlockPos(), radius, radius, radius)) {
         var state = c.world.getBlockState(pos);
-        if (pos.getY() < p.getBlockY()
+        if (flag("flatMine") && pos.getY() != p.getBlockY()
+            || flag("sameBlock")
+                && (!(c.crosshairTarget instanceof BlockHitResult h)
+                    || h.getType() != HitResult.Type.BLOCK
+                    || !state.isOf(c.world.getBlockState(h.getBlockPos()).getBlock()))
+            || pos.getY() < p.getBlockY()
             || state.isAir()
             || state.getHardness(c.world, pos) < 0
             || state.getOutlineShape(c.world, pos).isEmpty()
@@ -376,7 +442,9 @@ public final class Basics {
         return;
       }
     }
-    if (on("Scaffold") && hand.getItem() instanceof BlockItem && ticks % 2 == 0) {
+    if (on("Scaffold")
+        && hand.getItem() instanceof BlockItem
+        && ticks % (int) num("bridgeRate", 2) == 0) {
       var pos = p.getBlockPos().down();
       if (c.world.getBlockState(pos).isReplaceable())
         for (Direction side : Direction.values()) {
@@ -391,6 +459,15 @@ public final class Basics {
         && c.crosshairTarget instanceof BlockHitResult hit
         && im.updateBlockBreakingProgress(hit.getBlockPos(), hit.getSide()))
       p.swingHand(Hand.MAIN_HAND);
+  }
+
+  static int armorScore(ItemStack s) {
+    return s.getItem() instanceof ArmorItem a
+        ? a.getProtection() * 2
+            + (flag("enchanted")
+                ? EnchantmentHelper.getLevel(net.minecraft.enchantment.Enchantments.PROTECTION, s)
+                : 0)
+        : -1;
   }
 
   static void place(BlockPos pos, Direction side) {

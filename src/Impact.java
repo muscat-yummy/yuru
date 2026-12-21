@@ -22,6 +22,7 @@ public final class Impact {
       boolean aura,
       int slot) {}
 
+  private static int warned = -100;
   private static Jump pending;
   private static boolean releasing, fromAura;
   private static ClientPlayerEntity restore;
@@ -35,7 +36,7 @@ public final class Impact {
         && p.isAlive()
         && !p.isSpectator()
         && !p.hasVehicle()
-        && !p.isFallFlying()
+        && (!p.isFallFlying() || flag("protectGlide"))
         && !p.getAbilities().flying
         && !p.isTouchingWater()
         && !p.isInLava()
@@ -60,6 +61,10 @@ public final class Impact {
     if (flag("fallPulse") && p.fallDistance < 1.5f) return original;
     double x = move.getX(p.getX()), y = move.getY(p.getY()), z = move.getZ(p.getZ());
     if (flag("fallPulse") && p.fallDistance < 2.4f && p.age % 2 != 0) return original;
+    if (flag("fallWarn") && ticks - warned > 20) {
+      warned = ticks;
+      say("NoFall 作動");
+    }
     if (move.changesLook())
       return new PlayerMoveC2SPacket.Full(
           x, y, z, move.getYaw(p.getYaw()), move.getPitch(p.getPitch()), true);
@@ -68,9 +73,10 @@ public final class Impact {
 
   private static boolean eligible(ClientPlayerEntity p) {
     return enabled(p)
+        && !p.isFallFlying()
         && !p.hasStatusEffect(StatusEffects.BLINDNESS)
         && !on("Freecam")
-        && !on("Fly")
+        && (!flight() || p.isOnGround())
         && !p.isUsingItem()
         && !p.getAbilities().creativeMode;
   }
@@ -83,7 +89,9 @@ public final class Impact {
     return on("Criticals")
         && (aura || !flag("critAuraOnly"))
         && eligible(mc().player)
-        && (locked() || mc().player.getAttackCooldownProgress(.5f) < .99f);
+        && (flag("groundOnly") && !mc().player.isOnGround()
+            || locked()
+            || mc().player.getAttackCooldownProgress(0) < 1);
   }
 
   static void attack(Entity target, boolean aura) {
@@ -98,7 +106,7 @@ public final class Impact {
   }
 
   private static void stopSprint(ClientPlayerEntity p) {
-    if (p.isSprinting()) {
+    if (p.isSprinting() || fromAura) {
       p.setSprinting(false);
       p.networkHandler.sendPacket(
           new ClientCommandC2SPacket(p, ClientCommandC2SPacket.Mode.STOP_SPRINTING));
@@ -120,7 +128,7 @@ public final class Impact {
         || victim.isSpectator()
         || flag("critAuraOnly") && !fromAura) return false;
     var p = mc().player;
-    if (!eligible(p) || p.getAttackCooldownProgress(.5f) < .99f) return false;
+    if (!eligible(p) || p.getAttackCooldownProgress(0) < 1) return false;
     if (pending != null) {
       if (pending.victim == victim) return true;
       pending = null;
@@ -169,7 +177,7 @@ public final class Impact {
         || p.getInventory().selectedSlot != move.slot
         || mode() != move.mode
         || ticks - move.started > 14
-        || c.currentScreen != null
+        || !playing()
         || move.aura && !on("KillAura")
         || !move.aura && flag("critAuraOnly")) {
       pending = null;
@@ -179,7 +187,7 @@ public final class Impact {
     pending = null;
     double reach = move.aura ? Math.min(3, num("KillAura", 3)) : 3;
     if (v.getBoundingBox().squaredMagnitude(p.getEyePos()) > reach * reach
-        || p.getAttackCooldownProgress(.5f) < .99f) return;
+        || p.getAttackCooldownProgress(0) < 1) return;
     stopSprint(p);
     releasing = true;
     try {

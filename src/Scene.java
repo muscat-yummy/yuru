@@ -42,7 +42,7 @@ public final class Scene implements VertexConsumer {
     return new Overlay.Point(x, y, h * .5 / q.w);
   }
 
-  static void box(Box bb) {
+  static void box(Box bb, LivingEntity entity) {
     int l = Integer.MAX_VALUE, t = l, r = Integer.MIN_VALUE, b = r;
     for (int i = 0; i < 8; i++) {
       var p =
@@ -60,19 +60,33 @@ public final class Scene implements VertexConsumer {
     }
     if (l > Overlay.w || r < 0 || t > Overlay.h || b < 0) return;
     Overlay.d.drawBorder(l - 1, t - 1, r - l + 3, b - t + 3, 0xaa071526);
-    Overlay.d.drawBorder(l, t, Math.max(3, r - l + 1), Math.max(3, b - t + 1), 0xff62dcff);
+    Overlay.d.drawBorder(
+        l,
+        t,
+        Math.max(3, r - l + 1),
+        Math.max(3, b - t + 1),
+        flag("boxHP")
+            ? net.minecraft.util.math.MathHelper.hsvToRgb(
+                    Math.min(1, entity.getHealth() / entity.getMaxHealth()) * .33f, .72f, 1)
+                | 0xff000000
+            : 0xff62dcff);
   }
 
   public static void tint(
       LivingEntity e,
       MatrixStack m,
       net.minecraft.client.render.entity.model.EntityModel<?> model) {
-    if (!rendering || !on("Chams") || !target(e, "Chams") || mc().world != e.getWorld()) return;
+    if (!rendering
+        || !on("Chams")
+        || !target(e, "Chams")
+        || flag("hiddenOnly") && mc().player.canSee(e)
+        || mc().world != e.getWorld()) return;
     if (pass == null) {
       pass = new Scene();
       buffer.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
     }
-    pass.color = e instanceof net.minecraft.entity.player.PlayerEntity ? 0x585bafff : 0x54ff7659;
+    pass.color = e instanceof net.minecraft.entity.player.PlayerEntity ? 0x5bafff : 0xff7659;
+    pass.color |= (int) (255 * num("opacity", .34)) << 24;
     model.render(m, pass, 0, 0, 1, 1, 1, 1);
   }
 

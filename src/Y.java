@@ -55,6 +55,7 @@ public class Y {
     add("KillAura", 1, "周囲の対象を自動で攻撃", true, "攻撃範囲", 1, 6, 3.2, true);
     add("SilentAim", 1, "攻撃時だけ照準を対象に合わせる", true, "視野角", 5, 180, 45, true);
     add("Speed", 2, "地上での移動速度を変更", true, "速度 / tick", .1, 1, .38, false);
+    add("Creative Fly", 2, "ジャンプを2回押して飛行・解除", true, "飛行速度", .1, 1.5, .5, false);
     add("Fly", 2, "ジャンプで上昇、スニークで下降", true, "速度 / tick", .1, 1.5, .5, false);
     add("Bhop", 2, "移動中に連続で跳ねる", true, "水平速度", .1, .8, .34, false);
     add("ESP", 3, "対象の位置を枠で表示", true, "距離", 5, 128, 64, true);
@@ -92,6 +93,10 @@ public class Y {
   }
 
   public static void put(String k, Object v) {
+    if (Boolean.TRUE.equals(v)) {
+      if (k.equals("on.Fly")) cfg.setProperty("on.Creative Fly", "false");
+      if (k.equals("on.Creative Fly")) cfg.setProperty("on.Fly", "false");
+    }
     cfg.setProperty(k, String.valueOf(v));
   }
 
@@ -164,11 +169,24 @@ public class Y {
                 say("Advanced で利用可能");
                 continue;
               }
-              put("on." + m.name, a[0].equals("*toggle") ? !on(m.name) : a[0].equals("*on"));
+              put(
+                  "on." + m.name,
+                  a[0].equalsIgnoreCase("*toggle") ? !on(m.name) : a[0].equalsIgnoreCase("*on"));
               say(m.name + (on(m.name) ? " ON" : " OFF"));
             }
           }
           case "*chat" -> Accounts.chat(arg);
+          case "*config" -> Profiles.command(arg);
+          case "*preset" -> Commands.preset(arg);
+          case "*active" -> say(Commands.active().isEmpty() ? "すべてオフ" : Commands.active());
+          case "*coords" -> {
+            if (mc().player != null) {
+              var pos = mc().player.getBlockPos();
+              mc().keyboard.setClipboard(pos.getX() + " " + pos.getY() + " " + pos.getZ());
+              say("座標をコピー " + pos.toShortString());
+            }
+          }
+          case "*help" -> say(Commands.normal + (dark ? Commands.advanced : ""));
           case "*mark" -> Extra.mark(arg);
           case "*mode" -> switchMode();
           case "*bind" -> {
@@ -181,7 +199,7 @@ public class Y {
           case "*unbind" -> cfg.remove("key." + Integer.parseInt(arg));
           case "*money" -> put("objective", arg);
           case "*change", "*join", "*bot", "*offline", "*alts", "*leave", "*process" ->
-              Alt.command(a[0], arg);
+              Alt.command(a[0].toLowerCase(Locale.ROOT), arg);
           default -> {
             if (raw.strip().startsWith("/") && mc().player != null)
               mc().player.networkHandler.sendChatCommand(raw.strip().substring(1));
@@ -193,7 +211,9 @@ public class Y {
           }
         }
       } catch (Exception e) {
-        say("入力を確認 " + e.getMessage());
+        if (a[0].equalsIgnoreCase("*join"))
+          Alt.report(e.getMessage() == null ? "参加できません" : e.getMessage());
+        else say(e.getMessage() == null ? "入力を確認" : e.getMessage());
       }
     }
     save();
@@ -224,13 +244,75 @@ public class Y {
   public static Object world;
   public static int ticks;
 
+  static final Map<UUID, String> radarNames = new HashMap<>();
+  static int oldTool = -1, newTool = -1;
+
+  static boolean weapon() {
+    var item = mc().player.getMainHandStack().getItem();
+    return item instanceof net.minecraft.item.SwordItem
+        || item instanceof net.minecraft.item.AxeItem;
+  }
+
+  static boolean hovering, jumpHeld;
+  static int tap = -100;
+  static Object pilot;
+
+  public static boolean backgroundWork() {
+    return mc().player != null
+        && (flight() || Accounts.slots.size() > 1 || mods.keySet().stream().anyMatch(Y::on));
+  }
+
+  static boolean playing() {
+    return mc().currentScreen == null
+        || mc().currentScreen instanceof Panel
+        || mc().currentScreen instanceof net.minecraft.client.gui.screen.GameMenuScreen
+            && !mc().isWindowFocused();
+  }
+
+  static boolean flight() {
+    return on("Creative Fly") ? hovering : on("Fly");
+  }
+
+  static void updateFlight() {
+    var p = mc().player;
+    boolean allowed =
+        on("Creative Fly")
+            && p != null
+            && p.isAlive()
+            && !p.isSpectator()
+            && !p.hasVehicle()
+            && !p.getAbilities().allowFlying
+            && !on("Freecam");
+    if (!allowed || pilot != p) {
+      pilot = p;
+      hovering = false;
+      tap = ticks - 10;
+      jumpHeld = false;
+    }
+    if (!allowed) return;
+    boolean jump =
+        mc().isWindowFocused() && mc().currentScreen == null && mc().options.jumpKey.isPressed();
+    if (hovering && p.isOnGround() && !jump) hovering = false;
+    if (jump && !jumpHeld) {
+      if (ticks - tap <= 7) {
+        hovering = !hovering;
+        tap = ticks - 10;
+        say(hovering ? "飛行開始" : "飛行解除");
+      } else tap = ticks;
+    }
+    jumpHeld = jump;
+  }
+
   public static void tick() {
     Accounts.tick();
     var c = mc();
     var p = c.player;
     if (world != c.world) {
+      attack = 0;
       world = c.world;
       near.clear();
+      radarNames.clear();
+      oldTool = -1;
       Overlay.reset();
       flying = false;
       low = false;
@@ -248,6 +330,7 @@ public class Y {
       Alt.poll();
       if (dark) Accounts.list();
     }
+    updateFlight();
     Impact.tick();
     Extra.tick();
     Basics.tick();
@@ -259,16 +342,29 @@ public class Y {
         for (var e : c.world.getEntities())
           if (target(e, "Radar") && p.distanceTo(e) <= num("Radar", 24)) {
             now.add(e.getUuid());
+            radarNames.put(e.getUuid(), e.getName().getString());
             if (!near.contains(e.getUuid()))
-              say(e.getName().getString() + "  " + Math.round(p.distanceTo(e)) + " m");
+              say(
+                  e.getName().getString()
+                      + "  "
+                      + Math.round(p.distanceTo(e))
+                      + " m"
+                      + (flag("radarXYZ") ? "  " + e.getBlockPos().toShortString() : ""));
           }
+      if (on("Radar") && flag("tellExit"))
+        for (var id : near) if (!now.contains(id)) say(radarNames.get(id) + " が範囲外に移動");
+      radarNames.keySet().retainAll(now);
       near = now;
     }
-    if (flying && !on("Fly")) {
+    if (flying && !flight()) {
       p.setVelocity(Vec3d.ZERO);
       flying = false;
     }
-    if (c.currentScreen != null || !c.isWindowFocused() || p.isSpectator() || !p.isAlive()) return;
+    if (p.isSpectator() || !p.isAlive()) return;
+    if (!playing()) {
+      if (flight() && !p.hasVehicle() && !on("Freecam")) p.setVelocity(0, Basics.flyY(0), 0);
+      return;
+    }
     if (on("Freecam")) return;
     var stack = p.getMainHandStack();
     boolean warn =
@@ -276,30 +372,58 @@ public class Y {
             && stack.isDamageable()
             && 100d * (stack.getMaxDamage() - stack.getDamage()) / stack.getMaxDamage()
                 <= num("Durability", 10);
-    if (warn && !low) say(stack.getName().getString() + " の耐久値が低下");
+    if (warn && !low)
+      say(
+          stack.getName().getString()
+              + " の耐久値が低下"
+              + (flag("durabilityChat")
+                  ? " 残り " + (stack.getMaxDamage() - stack.getDamage())
+                  : ""));
     low = warn;
+    boolean mining = c.options.attackKey.isPressed() || on("AutoMine");
+    if (oldTool >= 0 && (!mining || !on("AutoTool") || p.getInventory().selectedSlot != newTool)) {
+      if (p.getInventory().selectedSlot == newTool) p.getInventory().selectedSlot = oldTool;
+      oldTool = -1;
+    }
     if (on("AutoTool")
-        && c.options.attackKey.isPressed()
+        && mining
         && c.crosshairTarget instanceof BlockHitResult h
         && h.getType() == HitResult.Type.BLOCK) {
       var state = c.world.getBlockState(h.getBlockPos());
       var inv = p.getInventory();
       float best = stack.getMiningSpeedMultiplier(state);
       for (int i = 0; i < 9; i++) {
+        var tool = inv.getStack(i);
+        if ((flag("toolSafe") || on("Tool Saver"))
+            && tool.isDamageable()
+            && tool.getMaxDamage() - tool.getDamage() <= num("toolLimit", 2)) continue;
         float speed = inv.getStack(i).getMiningSpeedMultiplier(state);
         if (speed > best) {
+          if (flag("toolReturn") && oldTool < 0) oldTool = inv.selectedSlot;
+          newTool = i;
           best = speed;
           inv.selectedSlot = i;
         }
       }
     }
-    double f = p.input.movementForward, s = p.input.movementSideways;
-    if (!Impact.locked() && on("Sprint") && f > 0 && !p.isSneaking()) p.setSprinting(true);
-    if (!p.hasVehicle()
-        && (on("Fly") || ((f != 0 || s != 0) && (on("Bhop") || on("Speed") && p.isOnGround())))) {
-      flying = on("Fly");
-      if (!flying && on("Bhop") && p.isOnGround()) p.jump();
-      double v = flying ? num("Fly", .5) : on("Speed") ? num("Speed", .38) : num("Bhop", .34);
+    boolean manual = c.isWindowFocused() && c.currentScreen == null;
+    double f = manual ? p.input.movementForward : on("AutoWalk") ? 1 : 0,
+        s = manual ? p.input.movementSideways : 0;
+    if (on("Sprint") && flag("sprintSafe") && p.isUsingItem()) p.setSprinting(false);
+    else if (!Impact.locked() && on("Sprint") && f > 0 && !p.isSneaking()) p.setSprinting(true);
+    boolean hop =
+        on("Bhop") && (!flag("hopSprint") || p.isSprinting()) && (!flag("hopForward") || f > 0);
+    boolean fast =
+        on("Speed") && (!flag("speedForward") || f > 0) && (!flag("speedSneak") || !p.isSneaking());
+    if (!p.hasVehicle() && (flight() || ((f != 0 || s != 0) && (hop || fast && p.isOnGround())))) {
+      flying = flight();
+      if (!flying && hop && p.isOnGround()) p.jump();
+      double v =
+          flying
+              ? num(hovering ? "Creative Fly" : "Fly", .5)
+              : fast ? num("Speed", .38) : num("Bhop", .34);
+      double vertical = num("vertical", 0) > 0 ? num("vertical", 0) : v;
+      if (flying && flag("slowSneak") && p.input.sneaking) v *= .35;
       var dir =
           new Vec3d(s, 0, f)
               .normalize()
@@ -308,7 +432,10 @@ public class Y {
       p.setVelocity(
           dir.x,
           flying
-              ? Basics.flyY(v * ((p.input.jumping ? 1 : 0) - (p.input.sneaking ? 1 : 0)))
+              ? Basics.flyY(
+                  vertical
+                      * ((manual && p.input.jumping ? 1 : 0)
+                          - (manual && p.input.sneaking ? 1 : 0)))
               : p.getVelocity().y,
           dir.z);
     }
@@ -319,23 +446,32 @@ public class Y {
                 || c.crosshairTarget instanceof EntityHitResult))
         || p.isUsingItem()
         || System.nanoTime() < attack) return;
-    double best = aura ? num("KillAura", 3.2) : 3;
+    if (flag(aura ? "weaponOnly" : "aimWeapon") && !weapon()) return;
+    double best = aura ? num("KillAura", 3.2) : num("aimReach", 3);
+    double health = Double.MAX_VALUE;
+    boolean prioritize = aura && flag("lowFirst");
     Entity hit = null;
     float yaw = 0, pitch = 0;
     for (var e : c.world.getEntities()) {
-      if (!target(e, aura ? "KillAura" : "SilentAim") || !p.canSee(e) || p.distanceTo(e) > best)
-        continue;
+      if (!target(e, aura ? "KillAura" : "SilentAim")
+          || !p.canSee(e)
+          || p.distanceTo(e) > best
+          || aura && flag("skipHurt") && ((LivingEntity) e).hurtTime > 0) continue;
       var v = e.getBoundingBox().getCenter().subtract(p.getEyePos());
-      if (!aura
-          && v.normalize().dotProduct(p.getRotationVec(1))
-              < Math.cos(Math.toRadians(num("SilentAim", 45) / 2))) continue;
+      double value = ((LivingEntity) e).getHealth();
+      if (prioritize && value >= health) continue;
+      if (v.normalize().dotProduct(p.getRotationVec(1))
+          < Math.cos(Math.toRadians((aura ? num("auraView", 360) : num("SilentAim", 45)) / 2)))
+        continue;
       yaw = (float) Math.toDegrees(Math.atan2(-v.x, v.z));
       pitch = (float) -Math.toDegrees(Math.atan2(v.y, v.horizontalLength()));
       hit = e;
-      best = p.distanceTo(e);
+      if (prioritize) health = value;
+      else best = p.distanceTo(e);
     }
     if (hit != null) {
-      if (Impact.waitForPower(aura)) return;
+      if (num("cps", 0) < 1 && p.getAttackCooldownProgress(0) < 1 || Impact.waitForPower(aura))
+        return;
       boolean aim = on("SilentAim");
       if (aim)
         p.networkHandler.sendPacket(
@@ -344,7 +480,7 @@ public class Y {
       if (aim)
         p.networkHandler.sendPacket(
             new PlayerMoveC2SPacket.LookAndOnGround(p.getYaw(), p.getPitch(), p.isOnGround()));
-      attack = System.nanoTime() + (long) (1e9 / num("cps", 8));
+      attack = System.nanoTime() + (num("cps", 0) < 1 ? 0 : (long) (1e9 / num("cps", 0)));
     }
   }
 }

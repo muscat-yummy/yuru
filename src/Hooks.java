@@ -13,6 +13,16 @@ import yuru.*;
 
 @Mixin(MinecraftClient.class)
 abstract class Loop {
+  @Inject(method = "method_20539", at = @At("HEAD"), cancellable = true)
+  private void preventFocusPause(boolean pause, CallbackInfo ci) {
+    if (!Y.mc().isWindowFocused() && Y.backgroundWork()) ci.cancel();
+  }
+
+  @Inject(method = "method_15995", at = @At("TAIL"))
+  private void releaseInput(boolean focused, CallbackInfo ci) {
+    if (!focused && Y.backgroundWork()) net.minecraft.client.option.KeyBinding.unpressAll();
+  }
+
   @Inject(method = "method_16009", at = @At("RETURN"), cancellable = true)
   private void cap(CallbackInfoReturnable<Integer> ci) {
     int limit = Bridge.cap();
@@ -58,10 +68,22 @@ abstract class Keys {
 
 @Mixin(ChatScreen.class)
 abstract class Chat {
+  @Inject(method = "method_25394", at = @At("TAIL"))
+  private void suggest(DrawContext g, int x, int y, float t, CallbackInfo ci) {
+    Commands.suggest((ChatScreen) (Object) this, g, 0, false);
+  }
+
+  @Inject(method = "method_25404", at = @At("HEAD"), cancellable = true)
+  private void complete(int key, int scan, int mods, CallbackInfoReturnable<Boolean> ci) {
+    if (Commands.suggest((ChatScreen) (Object) this, null, key, (mods & 1) != 0))
+      ci.setReturnValue(true);
+  }
+
   @Inject(method = "method_44056", at = @At("HEAD"), cancellable = true)
   private void send(String msg, boolean history, CallbackInfoReturnable<Boolean> ci) {
     if (msg.stripLeading().startsWith("*")) {
       ci.setReturnValue(true);
+      if (history) Y.mc().inGameHud.getChatHud().addToMessageHistory(msg);
       Y.run(msg.strip());
     }
   }
@@ -83,9 +105,10 @@ abstract class Hud {
 
 @Mixin(LightmapTextureManager.class)
 abstract class Light {
-  @Inject(method = "method_23284", at = @At("HEAD"), cancellable = true)
+  @Inject(method = "method_23284", at = @At("RETURN"), cancellable = true)
   private static void bright(CallbackInfoReturnable<Float> ci) {
-    if (Y.on("Fullbright")) ci.setReturnValue(1f);
+    if (Y.on("Fullbright"))
+      ci.setReturnValue(Math.max(ci.getReturnValue(), (float) Y.num("brightness", 1)));
   }
 }
 
@@ -98,18 +121,25 @@ abstract class Lens {
 
   @Inject(method = "method_3198", at = @At("HEAD"), cancellable = true)
   private void hurt(CallbackInfo ci) {
-    if (Y.on("NoHurtCam")) ci.cancel();
+    if (Y.on("NoHurtCam")
+        && (!Y.flag("hurtLow")
+            || Y.mc().player != null
+                && Y.mc().player.getHealth() > Y.mc().player.getMaxHealth() / 2)) ci.cancel();
   }
 
   @Inject(method = "method_3186", at = @At("HEAD"), cancellable = true)
   private void bob(CallbackInfo ci) {
-    if (Y.on("NoBob")) ci.cancel();
+    if (Y.on("NoBob")
+        && (!Y.flag("bobSprint") || Y.mc().player != null && Y.mc().player.isSprinting()))
+      ci.cancel();
   }
 
   @Inject(method = "method_3196", at = @At("RETURN"), cancellable = true)
   private void lens(
       Camera camera, float delta, boolean changing, CallbackInfoReturnable<Double> ci) {
-    if (Y.on("Zoom")) ci.setReturnValue(ci.getReturnValue() / Y.num("Zoom", 3));
+    if (Y.on("Zoom")
+        && (!Y.flag("zoomUse") || Y.mc().player != null && Y.mc().player.isUsingItem()))
+      ci.setReturnValue(ci.getReturnValue() / Y.num("Zoom", 3));
   }
 }
 
@@ -216,7 +246,10 @@ abstract class Silhouette {
 abstract class Ledge {
   @Inject(method = "method_21825", at = @At("HEAD"), cancellable = true)
   private void yuruLedge(CallbackInfoReturnable<Boolean> ci) {
-    if ((Object) this == MinecraftClient.getInstance().player && Y.on("SafeWalk"))
+    if ((Object) this == MinecraftClient.getInstance().player
+        && Y.on("SafeWalk")
+        && (!Y.flag("blocksOnly")
+            || Y.mc().player.getMainHandStack().getItem() instanceof net.minecraft.item.BlockItem))
       ci.setReturnValue(true);
   }
 }
@@ -231,7 +264,8 @@ abstract class Mining {
     var p = MinecraftClient.getInstance().player;
     if (p != null && Y.on("Tool Saver")) {
       var s = p.getMainHandStack();
-      if (s.isDamageable() && s.getMaxDamage() - s.getDamage() <= 2) ci.setReturnValue(false);
+      if (s.isDamageable() && s.getMaxDamage() - s.getDamage() <= Y.num("toolLimit", 2))
+        ci.setReturnValue(false);
     }
   }
 }

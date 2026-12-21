@@ -44,6 +44,8 @@ public final class Accounts {
 
   static class Slot {
     final Session session;
+    net.minecraft.client.session.ProfileKeys keys =
+        net.minecraft.client.session.ProfileKeys.MISSING;
     final ClientConnection connection;
     final String user;
     final long created = System.nanoTime();
@@ -58,7 +60,7 @@ public final class Accounts {
     Entity camera, target;
     HitResult cross;
     Screen screen;
-    boolean sent, paused, position;
+    boolean sent, paused, position, announced;
     String last = "";
     long authTime;
 
@@ -132,6 +134,10 @@ public final class Accounts {
         : null;
   }
 
+  public static net.minecraft.client.session.ProfileKeys profileKeys() {
+    return identity() == null ? null : current.keys;
+  }
+
   public static IBaritone agent() {
     return Thread.currentThread() == owner && current != null ? current.bot : null;
   }
@@ -201,7 +207,18 @@ public final class Accounts {
     contexts.put(root.bot.getPlayerContext(), root);
   }
 
+  static List<String> saved() {
+    return cfg.stringPropertyNames().stream()
+        .filter(k -> k.startsWith("alt."))
+        .map(k -> k.substring(4))
+        .sorted(String.CASE_INSENSITIVE_ORDER)
+        .toList();
+  }
+
   static void open(String user) throws Exception {
+    boolean online = "ms".equals(cfg.getProperty("alt." + user));
+    if (online && !Microsoft.sessions.containsKey(user))
+      throw new IllegalArgumentException("Microsoft に再ログインしてください");
     begin();
     if (slots.containsKey(user) || Alt.peers.keySet().stream().anyMatch(user::equalsIgnoreCase))
       throw new IllegalArgumentException("同名のアカウントが接続中");
@@ -215,7 +232,10 @@ public final class Accounts {
     var server = ServerAddress.parse(local ? "localhost" : target);
     var id = UUID.nameUUIDFromBytes(("OfflinePlayer:" + user).getBytes(StandardCharsets.UTF_8));
     Session session =
-        new Session(user, id, "0", Optional.empty(), Optional.empty(), Session.AccountType.LEGACY);
+        online
+            ? Microsoft.sessions.get(user)
+            : new Session(
+                user, id, "0", Optional.empty(), Optional.empty(), Session.AccountType.LEGACY);
     var ctor = root.bot.getClass().getDeclaredConstructor(MinecraftClient.class);
     ctor.setAccessible(true);
     var slot =
@@ -244,6 +264,10 @@ public final class Accounts {
             t -> slot.phase = t.getString()) {
           @Override
           public void onHello(LoginHelloS2CPacket packet) {
+            if (online) {
+              Microsoft.hello(slot, packet);
+              return;
+            }
             slot.failure = "正規ログインが必要な接続先。ランチャーで認証済みのアカウントを使用";
             slot.connection.disconnect(Text.literal(slot.failure));
           }
@@ -256,6 +280,16 @@ public final class Accounts {
     CompletableFuture.runAsync(
         () -> {
           try {
+            if (online) {
+              var service =
+                  new com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService(
+                      c.getNetworkProxy());
+              slot.keys =
+                  net.minecraft.client.session.ProfileKeys.create(
+                      service.createUserApiService(session.getAccessToken()),
+                      session,
+                      c.runDirectory.toPath());
+            }
             if (!local)
               ClientConnection.connect((InetSocketAddress) endpoint, useNative, slot.connection)
                   .syncUninterruptibly();
@@ -267,7 +301,7 @@ public final class Accounts {
                 local ? endpoint.toString() : server.getAddress(),
                 local ? 0 : server.getPort(),
                 login);
-            slot.connection.send(new LoginHelloC2SPacket(user, id));
+            slot.connection.send(new LoginHelloC2SPacket(user, session.getUuidOrNull()));
           } catch (Exception | LinkageError e) {
             slot.fail(e);
           } finally {
@@ -429,6 +463,10 @@ public final class Accounts {
     for (Slot s : List.copyOf(slots.values())) {
       if (s == root && s == active) continue;
       if (s != root) {
+        if (s.ready() && !s.announced) {
+          s.announced = true;
+          Alt.status = s.user + " が参加しました";
+        }
         if (!s.ready()
             && System.nanoTime() - s.created > 45_000_000_000L
             && s.player == null
@@ -479,19 +517,42 @@ public final class Accounts {
   static boolean command(String action, String args) throws Exception {
     String[] a = args.strip().split("\\s+", 2);
     String user = a[0];
+    if (action.equals("*alts")) {
+      var allNames = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+      allNames.addAll(saved());
+      allNames.addAll(Alt.peers.keySet());
+      allNames.addAll(slots.keySet());
+      allNames.remove(hostName());
+      Alt.report(
+          allNames.isEmpty()
+              ? "保存したサブはありません"
+              : String.join(
+                  "  ",
+                  allNames.stream()
+                      .map(n -> n + (slots.containsKey(n) && slots.get(n).ready() ? " (参加中)" : ""))
+                      .toList()));
+      return true;
+    }
     if (action.equals("*offline")) {
-      if (!user.matches("[a-zA-Z0-9_]{1,16}")) throw new IllegalArgumentException("ユーザー名");
-      open(user);
+      if (a.length != 1 || user.equalsIgnoreCase(hostName()) || !user.matches("[a-zA-Z0-9_]{1,16}"))
+        throw new IllegalArgumentException("ユーザー名");
+      if (saved().stream().anyMatch(user::equalsIgnoreCase))
+        throw new IllegalArgumentException("登録済み");
+      put("alt." + user, "offline");
+      save();
+      Alt.report(user + " を保存");
+      return true;
+    }
+    if (action.equals("*join")
+        && !(Alt.linked() && Alt.peers.containsKey(user) && !slots.containsKey(user))
+        && saved().stream().anyMatch(user::equalsIgnoreCase)) {
+      open(saved().stream().filter(user::equalsIgnoreCase).findFirst().orElseThrow());
       return true;
     }
     if (root == null) return false;
-    if (action.equals("*alts")) {
-      Alt.report(String.join(", ", slots.keySet()));
-      return true;
-    }
     if (action.equals("*bot") && user.equalsIgnoreCase("all")) {
       for (Slot s : slots.values())
-        if (s != active && s.ready()) job(s, a.length == 2 ? a[1] : "status");
+        if (s != root && s.ready()) job(s, a.length == 2 ? a[1] : "status");
       if (Alt.linked() && Alt.peers.keySet().stream().anyMatch(x -> !slots.containsKey(x)))
         Jobs.issue(user, a.length == 2 ? a[1] : "status");
       return true;
