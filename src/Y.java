@@ -67,7 +67,7 @@ public class Y {
     add("Projectile ESP", 3, "弓や投擲物の軌道と着弾点", true, "予測 tick", 10, 160, 90, false);
     add("Prediction", 3, "現在の速度から移動先を予測", true, "予測 tick", 1, 20, 5, true);
     add("Money ESP", 3, "公開スコアの残高を頭上に表示", false, "距離", 4, 96, 32, false);
-    add("Motion Blur", 3, "直前の描画を重ねて残像を作る", false, "残像の強さ", .05, .85, .32, false);
+    add("Motion Blur", 3, "直前の描画を重ねて残像を作る", false, "残像の強さ", .05, .92, .64, false);
     add("Zoom", 3, "視野を拡大", false, "倍率", 1.2, 8, 3, false);
     add("Sprint", 2, "前進中に自動でダッシュ", false, "", 0, 0, 0, false);
     add("Travel HUD", 4, "座標・方角・移動速度を表示", false, "", 0, 0, 0, false);
@@ -253,9 +253,22 @@ public class Y {
         || item instanceof net.minecraft.item.AxeItem;
   }
 
-  static boolean hovering, jumpHeld;
-  static int tap = -100;
-  static Object pilot;
+  static boolean hovering;
+  static PlayerEntity pilot;
+  static float oldSpeed;
+
+  static void releaseFlight() {
+    if (pilot != null) {
+      var a = pilot.getAbilities();
+      if (!pilot.isCreative() && !pilot.isSpectator()) {
+        a.allowFlying = false;
+        a.flying = false;
+      }
+      a.setFlySpeed(oldSpeed);
+      pilot = null;
+    }
+    hovering = false;
+  }
 
   public static boolean backgroundWork() {
     return mc().player != null
@@ -280,27 +293,21 @@ public class Y {
             && p != null
             && p.isAlive()
             && !p.isSpectator()
+            && !p.isCreative()
             && !p.hasVehicle()
-            && !p.getAbilities().allowFlying
             && !on("Freecam");
-    if (!allowed || pilot != p) {
-      pilot = p;
-      hovering = false;
-      tap = ticks - 10;
-      jumpHeld = false;
-    }
+    if (!allowed || pilot != p) releaseFlight();
     if (!allowed) return;
-    boolean jump =
-        mc().isWindowFocused() && mc().currentScreen == null && mc().options.jumpKey.isPressed();
-    if (hovering && p.isOnGround() && !jump) hovering = false;
-    if (jump && !jumpHeld) {
-      if (ticks - tap <= 7) {
-        hovering = !hovering;
-        tap = ticks - 10;
-        say(hovering ? "飛行開始" : "飛行解除");
-      } else tap = ticks;
+    var a = p.getAbilities();
+    if (pilot == null && !a.allowFlying) {
+      pilot = p;
+      oldSpeed = a.getFlySpeed();
     }
-    jumpHeld = jump;
+    if (pilot == p) {
+      a.allowFlying = true;
+      a.setFlySpeed((float) (num("Creative Fly", .5) * .1));
+    }
+    hovering = a.flying;
   }
 
   public static void tick() {
@@ -356,13 +363,13 @@ public class Y {
       radarNames.keySet().retainAll(now);
       near = now;
     }
-    if (flying && !flight()) {
+    if (flying && !on("Fly")) {
       p.setVelocity(Vec3d.ZERO);
       flying = false;
     }
     if (p.isSpectator() || !p.isAlive()) return;
     if (!playing()) {
-      if (flight() && !p.hasVehicle() && !on("Freecam")) p.setVelocity(0, Basics.flyY(0), 0);
+      if (on("Fly") && !p.hasVehicle() && !on("Freecam")) p.setVelocity(0, Basics.flyY(0), 0);
       return;
     }
     if (on("Freecam")) return;
@@ -415,13 +422,12 @@ public class Y {
         on("Bhop") && (!flag("hopSprint") || p.isSprinting()) && (!flag("hopForward") || f > 0);
     boolean fast =
         on("Speed") && (!flag("speedForward") || f > 0) && (!flag("speedSneak") || !p.isSneaking());
-    if (!p.hasVehicle() && (flight() || ((f != 0 || s != 0) && (hop || fast && p.isOnGround())))) {
+    if (!p.getAbilities().flying
+        && !p.hasVehicle()
+        && (on("Fly") || ((f != 0 || s != 0) && (hop || fast && p.isOnGround())))) {
       flying = flight();
       if (!flying && hop && p.isOnGround()) p.jump();
-      double v =
-          flying
-              ? num(hovering ? "Creative Fly" : "Fly", .5)
-              : fast ? num("Speed", .38) : num("Bhop", .34);
+      double v = flying ? num("Fly", .5) : fast ? num("Speed", .38) : num("Bhop", .34);
       double vertical = num("vertical", 0) > 0 ? num("vertical", 0) : v;
       if (flying && flag("slowSneak") && p.input.sneaking) v *= .35;
       var dir =

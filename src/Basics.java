@@ -15,6 +15,7 @@ import net.minecraft.util.hit.*;
 import net.minecraft.util.math.*;
 
 public final class Basics {
+  static int credit, lastMine = -2;
   static Vec3d camera, previous;
   static Object cameraWorld;
 
@@ -138,7 +139,7 @@ public final class Basics {
 
   static double flyY(double y) {
     if (!flag("noKickGuard")
-        && !owner.getAbilities().allowFlying
+        && (!owner.getAbilities().allowFlying || owner == pilot)
         && !owner.hasVehicle()
         && !owner.isOnGround()
         && !owner.isTouchingWater()) {
@@ -215,6 +216,7 @@ public final class Basics {
     var p = c.player;
     var im = c.interactionManager;
     if (owner != p) {
+      lastMine = -2;
       owner = p;
       breaking = shield = guard = false;
       farm = null;
@@ -222,6 +224,11 @@ public final class Basics {
     }
     if (p == null || im == null || p.isSpectator() || !p.isAlive()) return;
     if (!flight()) guard = false;
+    else if (p == pilot && hovering) {
+      var v = p.getVelocity();
+      double dy = flyY(v.y);
+      if (dy != v.y) p.setVelocity(v.x, dy, v.z);
+    }
     if (on("AutoLog")
         && p.getHealth() + (flag("ignoreAbsorb") ? 0 : p.getAbsorptionAmount()) <= num("AutoLog", 5)
         && !c.isInSingleplayer()) {
@@ -425,21 +432,39 @@ public final class Basics {
       }
     }
     if (on("Nuker") && !worn && c.options.attackKey.isPressed()) {
+      int rate = MathHelper.clamp((int) Math.round(num("nukerRate", 20)), 1, 200);
+      credit = (lastMine == ticks - 1 ? credit : 0) + rate;
+      lastMine = ticks;
+      int budget = credit / 20;
+      credit %= 20;
       int radius = (int) num("Nuker", 2);
+      var target =
+          c.crosshairTarget instanceof BlockHitResult h && h.getType() == HitResult.Type.BLOCK
+              ? c.world.getBlockState(h.getBlockPos()).getBlock()
+              : null;
       for (var pos : BlockPos.iterateOutwards(p.getBlockPos(), radius, radius, radius)) {
         var state = c.world.getBlockState(pos);
         if (flag("flatMine") && pos.getY() != p.getBlockY()
-            || flag("sameBlock")
-                && (!(c.crosshairTarget instanceof BlockHitResult h)
-                    || h.getType() != HitResult.Type.BLOCK
-                    || !state.isOf(c.world.getBlockState(h.getBlockPos()).getBlock()))
+            || flag("sameBlock") && (target == null || !state.isOf(target))
             || pos.getY() < p.getBlockY()
             || state.isAir()
             || state.getHardness(c.world, pos) < 0
             || state.getOutlineShape(c.world, pos).isEmpty()
             || p.getEyePos().squaredDistanceTo(pos.toCenterPos()) > 16) continue;
-        im.updateBlockBreakingProgress(pos, Direction.UP);
-        return;
+        if (!p.isCreative() && state.calcBlockBreakingDelta(p, c.world, pos) < 1) {
+          im.updateBlockBreakingProgress(pos.toImmutable(), Direction.UP);
+          return;
+        }
+        if (budget <= 0) return;
+        var fixed = pos.toImmutable();
+        if (!im.attackBlock(fixed, Direction.UP) || c.world.getBlockState(fixed).equals(state))
+          return;
+        if (--budget == 0
+            || !p.isCreative()
+                && (hand.isEmpty()
+                    || on("Tool Saver")
+                        && hand.isDamageable()
+                        && hand.getMaxDamage() - hand.getDamage() <= num("toolLimit", 2))) return;
       }
     }
     if (on("Scaffold")

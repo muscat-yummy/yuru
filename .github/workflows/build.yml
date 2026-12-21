@@ -31,3 +31,34 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'a6a91c603e53e3876a6a922884ce6d3b1543506f'
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Yuru-Client-Fabric-1.20.4
+      - name: Publish and compare downloaded jar
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          jar=Yuru-0.6.1-1.20.4.jar
+          sha256sum "$jar" | cmp - checksums.txt
+          gh release create v0.6.1 "$jar" checksums.txt --target "$GITHUB_SHA" --title "Yuru Client 0.6.1" --notes 'Fabric 1.20.4
+
+          - Baritone の作業対象と鉱石を保存。一覧の表示数を増やし、スクロール位置を表示
+          - F8 で Tab 順に切り替え、Shift＋F8 で逆順
+          - Creative Fly にバニラの飛行処理を使用
+          - Nuker の即時採掘上限を毎秒 1～200 ブロックで調整
+          - Motion Blur の残像をフレーム時間に合わせて調整
+          - Windows では Microsoft の再認証後にログイン情報を暗号化して保存' --latest
+          gh release download v0.6.1 -p "$jar" -D verify
+          cmp "$jar" "verify/$jar"
+          sha256sum "$jar"

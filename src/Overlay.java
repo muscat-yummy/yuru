@@ -21,45 +21,79 @@ public class Overlay {
   public static Vec3d eye;
   public static DrawContext d;
 
+  static long lastFrame;
+  static float yaw, pitch;
+  static Vec3d cameraPos;
+
   public static void blur(DrawContext ctx) {
-    if (!on("Motion Blur")
-        || mc().player == null
-        || flag("blurMove") && mc().player.getVelocity().horizontalLength() < .001
-        || mc().currentScreen != null) {
+    if (!on("Motion Blur") || mc().player == null || mc().currentScreen != null) {
       valid = false;
       return;
     }
-    int x = mc().getFramebuffer().textureWidth, y = mc().getFramebuffer().textureHeight;
-    if (texture == 0) texture = glGenTextures();
-    RenderSystem.bindTexture(texture);
-    if (!valid || tw != x || th != y) {
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-      glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 0, 0, x, y, 0);
-      valid = true;
-      tw = x;
-      th = y;
+    var camera = mc().gameRenderer.getCamera();
+    long now = System.nanoTime(), elapsed = now - lastFrame;
+    lastFrame = now;
+    boolean moved =
+        cameraPos == null
+            || cameraPos.squaredDistanceTo(camera.getPos()) > 1e-10
+            || yaw != camera.getYaw()
+            || pitch != camera.getPitch();
+    cameraPos = camera.getPos();
+    yaw = camera.getYaw();
+    pitch = camera.getPitch();
+    int x = mc().getFramebuffer().viewportWidth, y = mc().getFramebuffer().viewportHeight;
+    if (x <= 0 || y <= 0) {
+      valid = false;
       return;
     }
-    int a = ctx.getScaledWindowWidth(), b = ctx.getScaledWindowHeight();
-    RenderSystem.enableBlend();
-    RenderSystem.defaultBlendFunc();
-    RenderSystem.disableDepthTest();
-    RenderSystem.setShader(GameRenderer::getPositionTexProgram);
-    RenderSystem.setShaderTexture(0, texture);
-    RenderSystem.setShaderColor(1, 1, 1, (float) num("Motion Blur", .32));
-    var buf = Tessellator.getInstance().getBuffer();
-    buf.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
-    buf.vertex(0, b, 0).texture(0, 0).next();
-    buf.vertex(a, b, 0).texture(1, 0).next();
-    buf.vertex(a, 0, 0).texture(1, 1).next();
-    buf.vertex(0, 0, 0).texture(0, 1).next();
-    BufferRenderer.drawWithGlobalProgram(buf.end());
-    RenderSystem.setShaderColor(1, 1, 1, 1);
-    RenderSystem.enableDepthTest();
-    RenderSystem.disableBlend();
+    ctx.draw();
+    RenderSystem.activeTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
+    if (texture == 0) texture = glGenTextures();
+    int previous = glGetInteger(GL_TEXTURE_BINDING_2D);
+    int sampler = RenderSystem.getShaderTexture(0);
     RenderSystem.bindTexture(texture);
-    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, x, y);
+    try {
+      if (!valid || tw != x || th != y) {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 0, 0, x, y, 0);
+        valid = true;
+        tw = x;
+        th = y;
+        return;
+      }
+      if (elapsed > 250000000L || !moved && flag("blurMove")) {
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, x, y);
+        return;
+      }
+      float opacity =
+          (float)
+              Math.pow(
+                  MathHelper.clamp(num("Motion Blur", .64), .05, .92),
+                  Math.max(.01, elapsed * 6e-8));
+      int a = ctx.getScaledWindowWidth(), b = ctx.getScaledWindowHeight();
+      RenderSystem.enableBlend();
+      RenderSystem.defaultBlendFunc();
+      RenderSystem.disableDepthTest();
+      RenderSystem.setShader(GameRenderer::getPositionTexProgram);
+      RenderSystem.setShaderTexture(0, texture);
+      RenderSystem.setShaderColor(1, 1, 1, opacity);
+      var buf = Tessellator.getInstance().getBuffer();
+      buf.begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE);
+      buf.vertex(0, b, 0).texture(0, 0).next();
+      buf.vertex(a, b, 0).texture(1, 0).next();
+      buf.vertex(a, 0, 0).texture(1, 1).next();
+      buf.vertex(0, 0, 0).texture(0, 1).next();
+      BufferRenderer.drawWithGlobalProgram(buf.end());
+      RenderSystem.setShaderColor(1, 1, 1, 1);
+      RenderSystem.enableDepthTest();
+      RenderSystem.disableBlend();
+      RenderSystem.bindTexture(texture);
+      glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, x, y);
+    } finally {
+      RenderSystem.setShaderTexture(0, sampler);
+      RenderSystem.bindTexture(previous);
+    }
   }
 
   public static Map<BlockPos, String> ores = new LinkedHashMap<>(), next = new LinkedHashMap<>();

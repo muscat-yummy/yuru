@@ -58,7 +58,7 @@ abstract class Keys {
       ci.cancel();
       return;
     }
-    if (key == 297 && action == 1 && Accounts.back()) {
+    if (key == 297 && action == 1 && Accounts.cycle((mods & 1) != 0)) {
       ci.cancel();
       return;
     }

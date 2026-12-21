@@ -669,6 +669,7 @@ public class Panel extends Screen {
     if (expanded) {
       int i = 0;
       for (var opt : options) {
+        if (opt.key().equals("nukerRate")) continue;
         if (n.equals("XRay")) {
           int u = x + 112 * (i % 2), v = y + 1 + 24 * (i / 2);
           button(
@@ -689,6 +690,10 @@ public class Panel extends Screen {
     } else {
       if (selected.max() > 0) {
         slider(n, selected.label(), x, y + 6, 220, selected.min(), selected.max(), selected.def());
+        y += 34;
+      }
+      if (n.equals("Nuker")) {
+        slider("nukerRate", "採掘上限（ブロック / 秒）", x, y + 6, 220, 1, 200, 20);
         y += 34;
       }
       if (n.equals("KillAura") || n.equals("SilentAim")) {
@@ -914,7 +919,7 @@ public class Panel extends Screen {
     panel(right, 257, rw, 119, "Motion Blur");
     toggle("blur", right + rw - 44, 269, on("Motion Blur"), () -> flip("on.Motion Blur"));
     text("直前のフレームを重ねて残像を作ります", r, 294, muted);
-    slider("Motion Blur", "残像の強さ", r, 326, b, .05, .85, .32);
+    slider("Motion Blur", "残像の強さ", r, 326, b, .05, .92, .64);
   }
 
   void settings() {
@@ -947,7 +952,7 @@ public class Panel extends Screen {
     text("Esc で入力をキャンセル", x + 120, 345, muted);
     panel(right, 73, rw, 168, "操作ガイド");
     String[] keys = {"Esc", "Enter", "F8"};
-    String[] tips = {"入力を解除 / メニューを閉じる", "テキストの入力を終了", "サブから本体に戻る"};
+    String[] tips = {"入力を解除 / メニューを閉じる", "テキストの入力を終了", "次のキャラへ / Shift で逆順"};
     for (int i = 0; i < (dark ? 3 : 2); i++) {
       int y = 114 + i * 39;
       round(r, y, 46, 23, 5, raised);
@@ -1078,8 +1083,14 @@ public class Panel extends Screen {
   int altView, workerScroll, workerLimit;
   double workerShown;
   String removeName = "";
-  String chosen = "", block = "diamond_ore", configName = "";
-  Set<String> workers = new LinkedHashSet<>();
+  String chosen = "", block = cfg.getProperty("baritone.block", "diamond_ore"), configName = "";
+  Set<String> workers = new LinkedHashSet<>(), remembered = new LinkedHashSet<>();
+  String workerKey = "";
+
+  void rememberWorkers() {
+    put(workerKey, String.join(",", remembered));
+    save();
+  }
 
   String placeholder() {
     return switch (altView) {
@@ -1129,7 +1140,7 @@ public class Panel extends Screen {
   void accounts() {
     int x = left + 15, w = lw - 30, r = right + 15, b = rw - 30;
     panel(left, 73, lw, H - 92, "保存したサブ");
-    action("本体に戻る  F8", x + w - 93, 81, 93, false, () -> Accounts.back());
+    action("本体に戻る", x + w - 93, 81, 93, false, () -> Accounts.back());
     var users = new ArrayList<>(Accounts.saved());
     for (String n : Alt.peers.keySet())
       if (!users.contains(n) && !n.equalsIgnoreCase(Accounts.hostName())) users.add(n);
@@ -1177,13 +1188,13 @@ public class Panel extends Screen {
         action("退出", u + 104, y + 8, 39, false, () -> run("*leave " + name));
       } else if (slot == null) {
         action(
-            ms && !Microsoft.sessions.containsKey(name) ? "再認証" : "参加",
+            ms && !Microsoft.available(name) ? "再認証" : "参加",
             u + 19,
             y + 8,
             66,
             true,
             () -> {
-              if (ms && !Microsoft.sessions.containsKey(name)) {
+              if (ms && !Microsoft.available(name)) {
                 Microsoft.start();
                 view(1);
                 return;
@@ -1205,7 +1216,7 @@ public class Panel extends Screen {
               }
               removeName = "";
               cfg.remove("alt." + name);
-              Microsoft.sessions.remove(name);
+              Microsoft.forget(name);
               save();
             });
       }
@@ -1263,7 +1274,7 @@ public class Panel extends Screen {
         if (!pending) {
           action("Microsoft でログイン", r, 164, b, true, Microsoft::start);
           text("認証後に名前を保存。参加は左の一覧から", r, 202, muted);
-          text("再起動後は再認証", r, 220, muted);
+          text("Windows ではログインを暗号化して保存", r, 220, muted);
         } else {
           if (!code.isEmpty()) {
             action("ブラウザで開く", r, 164, b / 2 - 3, true, Microsoft::browse);
@@ -1293,7 +1304,7 @@ public class Panel extends Screen {
     note(workers.size() + " 人に指示を送信");
   }
 
-  boolean pairedOres = false, navigate;
+  boolean pairedOres = flag("baritone.pair"), navigate;
 
   String mineCommand() {
     String id = block.startsWith("deepslate_") ? block.substring(10) : block;
@@ -1312,7 +1323,16 @@ public class Panel extends Screen {
           && (Accounts.slots.containsKey(name)
               ? Accounts.slots.get(name).ready()
               : Alt.linked() && !Alt.peers.get(name).isBlank())) names.add(name);
-    workers.retainAll(names);
+    String key = "baritone.workers." + Accounts.hostName();
+    if (!key.equals(workerKey)) {
+      workerKey = key;
+      remembered.clear();
+      Collections.addAll(remembered, cfg.getProperty(key, "").split(","));
+      remembered.remove("");
+    }
+    workers.clear();
+    workers.addAll(names);
+    workers.retainAll(remembered);
     action(
         "サブ全員",
         x + w - 120,
@@ -1320,47 +1340,80 @@ public class Panel extends Screen {
         68,
         false,
         () -> {
-          workers.clear();
-          workers.addAll(names);
-          workers.remove(Accounts.hostName());
+          remembered.addAll(names);
+          remembered.remove(Accounts.hostName());
+          rememberWorkers();
         });
-    action("解除", x + w - 46, 80, 46, false, workers::clear);
-    int count = (H - 282) / 34;
+    action(
+        "解除",
+        x + w - 46,
+        80,
+        46,
+        false,
+        () -> {
+          remembered.clear();
+          rememberWorkers();
+        });
+    int available = H - 265, count = Math.max(1, available / 24), pitch = available / count;
     workerLimit = Math.max(0, names.size() - count);
     workerScroll = Math.min(workerLimit, workerScroll);
     workerShown = smooth(Math.min(workerShown, workerLimit), workerScroll);
-    clip(x, 114, w, count * 34);
+    int first = (int) Math.round(workerShown);
+    text(
+        workerLimit > 0
+            ? (first + 1) + "-" + (first + count) + " / " + names.size()
+            : names.size() + " 人",
+        x + 83,
+        88,
+        muted);
+    int width = w - (workerLimit > 0 ? 7 : 0), height = count * pitch;
+    clip(x, 114, w, height);
+    if (workerLimit > 0) {
+      int thumb = Math.max(15, height * count / names.size());
+      round(x + w - 4, 114, 3, height, 1, edge);
+      round(
+          x + w - 4,
+          114 + (int) ((height - thumb) * workerShown / workerLimit),
+          3,
+          thumb,
+          1,
+          accent);
+    }
     for (int i = (int) workerShown;
         i < Math.min(names.size(), (int) workerShown + count + 1);
         i++) {
       String name = names.get(i);
-      int y = 114 + (int) Math.round(34 * (i - workerShown));
-      boolean selected = workers.contains(name);
+      int y = 114 + (int) Math.round(pitch * (i - workerShown)), mid = y + (pitch - 3) / 2;
+      boolean selected = remembered.contains(name);
       round(
           x,
           y,
-          w,
-          30,
+          width,
+          pitch - 3,
           5,
-          selected ? mix(card, accent, .25) : over(x, y, w, 30) ? raised : mix(card, raised, .4));
-      round(x + 9, y + 9, 12, 12, 3, selected ? accent : muted);
+          selected
+              ? mix(card, accent, .25)
+              : over(x, y, width, pitch - 3) ? raised : mix(card, raised, .4));
+      round(x + 8, mid - 6, 12, 12, 3, selected ? accent : muted);
       if (selected) {
-        line(x + 11, y + 15, x + 14, y + 18, card);
-        line(x + 14, y + 18, x + 19, y + 12, card);
-      } else round(x + 10, y + 10, 10, 10, 2, card);
-      text(name + (i == 0 ? "  (本体)" : ""), x + 30, y + 11, ink);
+        line(x + 10, mid, x + 13, mid + 3, card);
+        line(x + 13, mid + 3, x + 18, mid - 3, card);
+      } else round(x + 9, mid - 5, 10, 10, 2, card);
+      boolean main = name.equalsIgnoreCase(Accounts.hostName());
+      text(fit(name + (main ? "  (本体)" : ""), width - 119), x + 27, mid - 4, ink);
       text(
-          fit(Jobs.states.getOrDefault(name, i == 0 ? Jobs.state() : "待機中"), 85),
-          x + w - 90,
-          y + 11,
+          fit(Jobs.states.getOrDefault(name, main ? Jobs.state() : "待機中"), 80),
+          x + width - 85,
+          mid - 4,
           muted);
       hit(
           x,
           y,
-          w,
-          30,
+          width,
+          pitch - 3,
           () -> {
-            if (!workers.remove(name)) workers.add(name);
+            if (!remembered.remove(name)) remembered.add(name);
+            rememberWorkers();
           });
     }
     unclip();
@@ -1390,7 +1443,15 @@ public class Panel extends Screen {
         ink);
     if (!navigate) {
       text("深層鉱石も含む", x + w - 110, y, muted);
-      toggle("pair", x + w - 29, y - 3, pairedOres, () -> pairedOres = !pairedOres);
+      toggle(
+          "pair",
+          x + w - 29,
+          y - 3,
+          pairedOres,
+          () -> {
+            put("baritone.pair", pairedOres = !pairedOres);
+            save();
+          });
     }
     if (!navigate) action("選んだキャラで採掘開始", x, y + 21, w, true, () -> task(mineCommand()));
     else
@@ -1528,7 +1589,15 @@ public class Panel extends Screen {
       if (alpha > .4) g.drawItem(new net.minecraft.item.ItemStack(a), r + 6, yy + 6);
       text(fit(a.getName().getString(), b - 42), r + 31, yy + 5, ink);
       text(fit(k, b - 42), r + 31, yy + 16, muted);
-      hit(r, yy, b - 6, 28, () -> block = k);
+      hit(
+          r,
+          yy,
+          b - 6,
+          28,
+          () -> {
+            put("baritone.block", block = k);
+            save();
+          });
     }
     unclip();
   }
@@ -1710,14 +1779,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.6.0", right + rw - 92, 94, 74);
+    pill("v0.6.1", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.6.0 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.6.1 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {

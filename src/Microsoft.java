@@ -2,7 +2,10 @@ package yuru;
 
 import static yuru.Y.*;
 
+import com.sun.jna.platform.win32.Crypt32Util;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
 import net.minecraft.client.session.Session;
@@ -30,6 +33,74 @@ final class Microsoft {
             t.setDaemon(true);
             return t;
           });
+
+  static final boolean WINDOWS = com.sun.jna.Platform.isWindows();
+
+  static Path vault(String name) {
+    if (!name.matches("[a-zA-Z0-9_]{1,16}")) throw new IllegalArgumentException();
+    return path.resolveSibling("yuru-sessions")
+        .resolve("ms-" + name.toLowerCase(Locale.ROOT) + ".bin");
+  }
+
+  static final Set<String> retry = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+
+  static boolean available(String name) {
+    return sessions.containsKey(name)
+        || WINDOWS
+            && !retry.contains(name)
+            && name.matches("[a-zA-Z0-9_]{1,16}")
+            && Files.isRegularFile(vault(name));
+  }
+
+  static boolean persist(String name, JavaAuthManager manager) {
+    if (!WINDOWS) return false;
+    try {
+      Path dest = vault(name);
+      Files.createDirectories(dest.getParent());
+      byte[] raw = JavaAuthManager.toJson(manager).toString().getBytes(StandardCharsets.UTF_8);
+      byte[] sealed;
+      try {
+        sealed = Crypt32Util.cryptProtectData(raw);
+      } finally {
+        Arrays.fill(raw, (byte) 0);
+      }
+      Path temp = Files.createTempFile(dest.getParent(), "session-", ".tmp");
+      try {
+        Files.write(temp, sealed);
+        Files.move(temp, dest, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+      } finally {
+        Files.deleteIfExists(temp);
+      }
+      retry.remove(name);
+      return true;
+    } catch (Exception | LinkageError ex) {
+      return false;
+    }
+  }
+
+  static JavaAuthManager restore(String name) throws Exception {
+    if (!WINDOWS) throw new IllegalStateException();
+    byte[] raw = Crypt32Util.cryptUnprotectData(Files.readAllBytes(vault(name)));
+    try {
+      return JavaAuthManager.fromJson(
+          MinecraftAuth.createHttpClient(),
+          yuru.internal.gson.JsonParser.parseString(new String(raw, StandardCharsets.UTF_8))
+              .getAsJsonObject());
+    } finally {
+      Arrays.fill(raw, (byte) 0);
+    }
+  }
+
+  static void forget(String name) {
+    sessions.remove(name);
+    retry.remove(name);
+    if (WINDOWS && name.matches("[a-zA-Z0-9_]{1,16}"))
+      try {
+        Files.deleteIfExists(vault(name));
+      } catch (Exception ex) {
+        Alt.report("ログイン情報を削除できませんでした");
+      }
+  }
 
   static void browse() {
     if (!busy || url.isBlank()) return;
@@ -112,7 +183,7 @@ final class Microsoft {
                           put("alt." + name, "ms");
                           cfg.remove("msClient");
                           save();
-                          message = name + " を保存";
+                          message = persist(name, manager) ? name + " を保存" : name + " は今回のみログイン";
                           Alt.status = message;
                         });
               } catch (Exception | LinkageError ex) {
@@ -129,8 +200,8 @@ final class Microsoft {
   }
 
   static void join(String name) {
-    var auth = sessions.get(name);
-    if (auth == null) {
+    var existing = sessions.get(name);
+    if (!available(name)) {
       Alt.report("Microsoft に再ログインしてください");
       return;
     }
@@ -144,6 +215,7 @@ final class Microsoft {
     worker.submit(
         () -> {
           try {
+            var auth = existing == null ? restore(name) : existing;
             String token = auth.getMinecraftToken().getUpToDate().getToken();
             var profile = auth.getMinecraftProfile().getUpToDate();
             if (!name.equalsIgnoreCase(profile.getName())) throw new IllegalStateException();
@@ -158,8 +230,11 @@ final class Microsoft {
             mc().execute(
                     () -> {
                       joining.remove(name);
-                      if (!dark || origin != mc().getNetworkHandler() || sessions.get(name) != auth)
-                        return;
+                      if (sessions.get(name) != existing
+                          || !"ms".equals(cfg.getProperty("alt." + name))) return;
+                      sessions.put(name, auth);
+                      persist(name, auth);
+                      if (!dark || origin != mc().getNetworkHandler()) return;
                       try {
                         Accounts.connect(name, session);
                       } catch (Exception ex) {
@@ -170,7 +245,11 @@ final class Microsoft {
             mc().execute(
                     () -> {
                       joining.remove(name);
-                      if (sessions.remove(name, auth)) Alt.report("Microsoft に再ログインしてください");
+                      if (sessions.get(name) == existing) {
+                        sessions.remove(name);
+                        retry.add(name);
+                        Alt.report("Microsoft に再ログインしてください");
+                      }
                     });
           }
         });

@@ -34,9 +34,9 @@ final class Options {
     add("SilentAim", "aimReach", "射程", 1, 4, 3);
     flag("Criticals", "groundOnly", "自動攻撃は着地まで待つ");
     for (String n : List.of("Fly", "Creative Fly")) {
-      add(n, "vertical", "上下速度  /  0 で水平速度と同じ", 0, 1.5, 0);
+      if (n.equals("Fly")) add(n, "vertical", "上下速度  /  0 で水平速度と同じ", 0, 1.5, 0);
       add(n, "guardTime", "Anti Kick の間隔（tick）", 10, 65, 30);
-      flag(n, "slowSneak", "下降中は水平移動を減速");
+      if (n.equals("Fly")) flag(n, "slowSneak", "下降中は水平移動を減速");
     }
     flag("Speed", "speedForward", "前進中だけ加速");
     flag("Speed", "speedSneak", "スニーク中は通常速度");
@@ -90,6 +90,7 @@ final class Options {
     flag("Durability", "durabilityChat", "残り回数も通知");
     flag("Freecam", "cameraFast", "ダッシュキーで移動速度を倍に");
     flag("Surround", "obsidian", "黒曜石だけ使用");
+    add("Nuker", "nukerRate", "採掘上限（ブロック / 秒）", 1, 200, 20);
     flag("Nuker", "sameBlock", "照準と同じ種類だけ採掘");
     flag("Nuker", "flatMine", "足元と同じ高さだけ採掘");
     flag("AutoReconnect", "cancelSneak", "Shift を押して再接続を中止");

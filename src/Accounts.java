@@ -385,6 +385,7 @@ public final class Accounts {
       c.player.closeHandledScreen();
     if (c.interactionManager != null) c.interactionManager.cancelBlockBreaking();
     KeyBinding.unpressAll();
+    Y.releaseFlight();
     active.save();
     active.screen = null;
     active = next;
@@ -402,8 +403,7 @@ public final class Accounts {
     c.setScreen(null);
     c.updateWindowTitle();
     transition = System.nanoTime();
-    c.inGameHud.setOverlayMessage(
-        Text.literal("Yuru  •  " + next.user + (next == root ? "" : "    F8 で戻る")), false);
+    c.inGameHud.setOverlayMessage(Text.literal("Yuru  •  " + next.user + "    F8 で次へ"), false);
   }
 
   static void release(Slot slot) {
@@ -637,6 +637,34 @@ public final class Accounts {
             return null;
           });
     }
+  }
+
+  public static boolean cycle(boolean reverse) {
+    if (!dark || root == null || mc().getNetworkHandler() == null || Bridge.live()) return false;
+    var handler = mc().getNetworkHandler();
+    var order =
+        slots.values().stream()
+            .filter(Slot::ready)
+            .sorted(
+                Comparator.comparing(
+                        (Slot slot) -> {
+                          var e = handler.getPlayerListEntry(slot.user);
+                          return e != null
+                              && e.getGameMode() == net.minecraft.world.GameMode.SPECTATOR;
+                        })
+                    .thenComparing(
+                        slot -> {
+                          var e = handler.getPlayerListEntry(slot.user);
+                          return e == null || e.getScoreboardTeam() == null
+                              ? ""
+                              : e.getScoreboardTeam().getName();
+                        })
+                    .thenComparing(slot -> slot.user, String.CASE_INSENSITIVE_ORDER))
+            .toList();
+    if (order.size() < 2) return false;
+    int index = order.indexOf(pending == null ? active : slots.get(pending));
+    pending = order.get(Math.floorMod(index + (reverse ? -1 : 1), order.size())).user;
+    return true;
   }
 
   public static boolean back() {
