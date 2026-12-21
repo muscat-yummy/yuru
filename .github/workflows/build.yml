@@ -31,29 +31,3 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
-
-  publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'bdadd550fab542e9221bba23a32727ed350bff13'
-    needs: build
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Yuru-Client-Fabric-1.20.4
-      - name: Publish and compare downloaded jar
-        env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          jar=Yuru-0.6.2-1.20.4.jar
-          sha256sum "$jar" | cmp - checksums.txt
-          gh release create v0.6.2 "$jar" checksums.txt --target "$GITHUB_SHA" --title "Yuru Client 0.6.2" --notes 'Fabric 1.20.4
-
-          - Motion Blur は初期設定で移動・視点操作中のみ有効。静止時は残像をリセットし、微小な揺れを抑制。Appearance に切り替えを追加。' --latest
-          gh release download v0.6.2 -p "$jar" -D verify
-          cmp "$jar" "verify/$jar"
-          sha256sum "$jar"
