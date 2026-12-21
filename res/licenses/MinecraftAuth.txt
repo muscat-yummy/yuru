@@ -1,0 +1,5 @@
+MinecraftAuth 5.0.2 by RaphiMC and contributors (LGPL-3.0-or-later).
+Source: https://github.com/RaphiMC/MinecraftAuth/tree/v5.0.2
+See LGPL-3 and GPL-3 in this directory. Packages relocated for compatibility.
+Dependencies: https://github.com/Lenni0451/commons and https://github.com/google/gson
+Rebuild with a modified dependency using auth/pom.xml and python build.py.

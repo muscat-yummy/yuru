@@ -1083,7 +1083,6 @@ public class Panel extends Screen {
 
   String placeholder() {
     return switch (altView) {
-      case 1 -> "Microsoft アプリのクライアント ID";
       case 2 -> chosen + " から送るメッセージ";
       default -> "サブの名前";
     };
@@ -1092,7 +1091,7 @@ public class Panel extends Screen {
   void view(int i) {
     altView = i;
     input();
-    if (i == 1) field.setText(cfg.getProperty("msClient", ""));
+
     if (i == 2) {
       field.setMaxLength(256);
       field.setFocused(true);
@@ -1185,6 +1184,7 @@ public class Panel extends Screen {
             true,
             () -> {
               if (ms && !Microsoft.sessions.containsKey(name)) {
+                Microsoft.start();
                 view(1);
                 return;
               }
@@ -1229,8 +1229,8 @@ public class Panel extends Screen {
     } else {
       button("オフライン", r, 106, b / 2 - 2, altView == 0, () -> view(0));
       button("Microsoft", r + b / 2 + 2, 106, b / 2 - 2, altView == 1, () -> view(1));
-      drawField(r, 139, b);
       if (altView == 0) {
+        drawField(r, 139, b);
         action(
             "名前を保存",
             r,
@@ -1258,22 +1258,19 @@ public class Panel extends Screen {
         text("保存後、左の「参加」で接続", r, 212, muted);
       } else {
         String code = Microsoft.code;
-        action(
-            code.isEmpty() ? Microsoft.busy ? "認証中" : "ログイン" : code + " をコピーして開く",
-            r,
-            172,
-            b,
-            true,
-            () -> {
-              if (code.isEmpty()) Microsoft.start(field.getText().strip());
-              else {
-                copy(code);
-                net.minecraft.util.Util.getOperatingSystem()
-                    .open("https://microsoft.com/devicelogin");
-              }
-            });
-        text(fit(Microsoft.message, b), r, 205, ink);
-        text("名前を保存します。再起動後は再認証", r, 224, muted);
+        boolean pending = Microsoft.busy;
+        text(fit(Microsoft.message, b), r, 144, ink);
+        if (!pending) {
+          action("Microsoft でログイン", r, 164, b, true, Microsoft::start);
+          text("認証後に名前を保存。参加は左の一覧から", r, 202, muted);
+          text("再起動後は再認証", r, 220, muted);
+        } else {
+          if (!code.isEmpty()) {
+            action("ブラウザで開く", r, 164, b / 2 - 3, true, Microsoft::browse);
+            action(code + "  コピー", r + b / 2 + 3, 164, b / 2 - 3, false, () -> copy(code));
+          }
+          action("キャンセル", r, 202, b, false, Microsoft::cancel);
+        }
       }
     }
     panel(right, 262, rw, 126, "接続オプション");
@@ -1713,14 +1710,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.6.0", right + rw - 92, 94, 74);
+    pill("v0.6.1", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.6.0 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.6.1 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {

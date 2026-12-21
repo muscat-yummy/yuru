@@ -47,6 +47,8 @@ def remap(src, dst, mapping, before, after, *cp):
     java("tiny", src, dst, deps / (mapping + ".tiny"), before, after, *cp)
 
 
+auth = Path("auth/target/auth-libs.jar")
+subprocess.run([shutil.which("mvn") or "mvn", "-B", "-q", "-f", "auth/pom.xml", "clean", "package"], check=True)
 with ThreadPoolExecutor(6) as pool:
     list(pool.map(download, lock.items()))
 for name in ("inter", "yarn"):
@@ -60,10 +62,16 @@ if classes.exists():
     shutil.rmtree(classes)
 classes.mkdir(parents=True)
 exclude = {"client", "inter", "yarn", "ecj", "tiny", "baritone"}
-cp = [bundle, deps / "named.jar"] + [deps / (n + ".jar") for n in lock if n not in exclude]
+cp = [auth, bundle, deps / "named.jar"] + [deps / (n + ".jar") for n in lock if n not in exclude]
 java("ecj", "-17", "-proc:none", "-warn:-resource", "-encoding", "UTF-8",
      "-classpath", os.pathsep.join(map(str, cp)), "-d", classes, *sorted(Path("src").glob("*.java")))
 with zipfile.ZipFile("build/dev.jar", "w") as z:
+    with zipfile.ZipFile(auth) as libs:
+        for member in libs.namelist():
+            if member.endswith("/") or member == "META-INF/MANIFEST.MF":
+                continue
+            if member.startswith("META-INF/") or member.startswith("yuru/internal/"):
+                z.writestr(member, libs.read(member), compress_type=zipfile.ZIP_DEFLATED)
     for root in (classes, Path("res")):
         for file in sorted(root.rglob("*")):
             if file.is_file() and (file.suffix != ".jar" or file == bundle):
@@ -72,3 +80,5 @@ with zipfile.ZipFile("build/dev.jar", "w") as z:
 release = Path(f"Yuru-{meta['version']}-{meta['depends']['minecraft']}.jar")
 remap("build/dev.jar", release, "yarn", "named", "intermediary", deps / "named.jar")
 print(release)
+
+subprocess.run(["java", "-cp", release, "auth/Check.java"], check=True)

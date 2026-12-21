@@ -2,11 +2,7 @@ package yuru;
 
 import static yuru.Y.*;
 
-import com.google.gson.*;
-import java.net.*;
-import java.net.http.*;
-import java.nio.charset.StandardCharsets;
-import java.time.Duration;
+import java.net.URI;
 import java.util.*;
 import java.util.concurrent.*;
 import net.minecraft.client.session.Session;
@@ -15,169 +11,167 @@ import net.minecraft.network.encryption.NetworkEncryptionUtils;
 import net.minecraft.network.packet.c2s.login.LoginKeyC2SPacket;
 import net.minecraft.network.packet.s2c.login.LoginHelloS2CPacket;
 import net.minecraft.text.Text;
+import yuru.internal.auth.MinecraftAuth;
+import yuru.internal.auth.java.JavaAuthManager;
+import yuru.internal.auth.msa.model.MsaDeviceCode;
+import yuru.internal.auth.msa.service.impl.DeviceCodeMsaAuthService;
 
 final class Microsoft {
-  static final Map<String, Session> sessions = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-  static volatile String message = "未ログイン", code = "";
-  static volatile boolean busy;
-  static final String oauth = "https://login.microsoftonline.com/consumers/oauth2/v2.0/";
-  static final String api = "https://api.minecraftservices.com/";
-  static final HttpClient client =
-      HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+  static final Map<String, JavaAuthManager> sessions = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+  static final Set<String> joining = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+  static String message = "未ログイン", code = "", url = "";
+  static boolean busy;
+  static int generation;
+  static Future<?> pending;
+  static final ExecutorService worker =
+      Executors.newCachedThreadPool(
+          r -> {
+            var t = new Thread(r, "Yuru Microsoft");
+            t.setDaemon(true);
+            return t;
+          });
 
-  static JsonObject request(String url, String data, String bearer) throws Exception {
-    var req =
-        HttpRequest.newBuilder(URI.create(url))
-            .timeout(Duration.ofSeconds(20))
-            .header("Accept", "application/json");
-    if (bearer != null) req.header("Authorization", "Bearer " + bearer);
-    if (data != null)
-      req.header(
-              "Content-Type",
-              data.startsWith("{") ? "application/json" : "application/x-www-form-urlencoded")
-          .POST(HttpRequest.BodyPublishers.ofString(data));
-    var res = client.send(req.build(), HttpResponse.BodyHandlers.ofString());
-    if (res.statusCode() != 200 && !(url.equals(oauth + "token") && res.statusCode() == 400))
-      throw new IllegalStateException("HTTP " + res.statusCode());
-    return JsonParser.parseString(res.body()).getAsJsonObject();
+  static void browse() {
+    if (!busy || url.isBlank()) return;
+    try {
+      URI address = URI.create(url);
+      if (!"https".equalsIgnoreCase(address.getScheme())
+          || !Set.of(
+                  "microsoft.com",
+                  "www.microsoft.com",
+                  "login.microsoftonline.com",
+                  "login.live.com")
+              .contains(address.getHost())) throw new IllegalArgumentException();
+      net.minecraft.util.Util.getOperatingSystem().open(address);
+    } catch (Exception ex) {
+      message = "microsoft.com/link でコードを入力";
+    }
   }
 
-  static void start(String id) {
+  static void clear() {
+    busy = false;
+    code = "";
+    url = "";
+    pending = null;
+  }
+
+  static void cancel() {
+    generation++;
+    if (pending != null) pending.cancel(true);
+    clear();
+    message = "認証を中断";
+  }
+
+  static void start() {
     if (busy) return;
-    if (!id.matches("[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")) {
-      message = "登録したアプリの ID が必要";
+    busy = true;
+    int id = ++generation;
+    message = "コードを取得中";
+    pending =
+        worker.submit(
+            () -> {
+              String phase = "Microsoft";
+              try {
+                java.util.function.Consumer<MsaDeviceCode> display =
+                    device ->
+                        mc().execute(
+                                () -> {
+                                  if (generation != id || !busy) return;
+                                  code = device.getUserCode();
+                                  url = device.getDirectVerificationUri();
+                                  message = "ブラウザでログイン";
+                                  browse();
+                                });
+                var manager =
+                    JavaAuthManager.create(MinecraftAuth.createHttpClient())
+                        .login(DeviceCodeMsaAuthService::new, display);
+                mc().execute(
+                        () -> {
+                          if (generation == id) {
+                            code = "";
+                            url = "";
+                            message = "Java 版プロフィールを取得中";
+                          }
+                        });
+                phase = "Minecraft";
+                manager.getMinecraftToken().getUpToDate();
+                phase = "Java 版プロフィール";
+                var profile = manager.getMinecraftProfile().getUpToDate();
+                String name = profile.getName();
+                mc().execute(
+                        () -> {
+                          if (generation != id) return;
+                          clear();
+                          if (name.equalsIgnoreCase(Accounts.hostName())) {
+                            message = "本体と別の名前を指定";
+                            return;
+                          }
+                          for (String old : Accounts.saved())
+                            if (old.equalsIgnoreCase(name)) cfg.remove("alt." + old);
+                          sessions.put(name, manager);
+                          put("alt." + name, "ms");
+                          cfg.remove("msClient");
+                          save();
+                          message = name + " を保存";
+                          Alt.status = message;
+                        });
+              } catch (Exception | LinkageError ex) {
+                String failure = ex instanceof TimeoutException ? "コードの期限切れ" : phase + " で失敗";
+                mc().execute(
+                        () -> {
+                          if (generation == id) {
+                            clear();
+                            message = failure;
+                          }
+                        });
+              }
+            });
+  }
+
+  static void join(String name) {
+    var auth = sessions.get(name);
+    if (auth == null) {
+      Alt.report("Microsoft に再ログインしてください");
       return;
     }
-    put("msClient", id);
-    save();
-    busy = true;
-    code = "";
-    CompletableFuture.runAsync(
+    var origin = mc().getNetworkHandler();
+    if (origin == null) {
+      Alt.report("ワールド参加後に実行");
+      return;
+    }
+    if (Accounts.slots.containsKey(name) || !joining.add(name)) return;
+    Alt.report(name + " の接続を開始");
+    worker.submit(
         () -> {
-          String phase = "Microsoft";
           try {
-            message = "コードを取得中";
-            var d =
-                request(oauth + "devicecode", "client_id=" + id + "&scope=XboxLive.signin", null);
-            code = d.get("user_code").getAsString();
-            message = "ブラウザでコードを入力";
-            int delay = d.has("interval") ? Math.max(1, d.get("interval").getAsInt()) : 5;
-            long end = System.nanoTime() + 1000000000L * d.get("expires_in").getAsInt();
-            String access = null;
-            while (System.nanoTime() < end) {
-              Thread.sleep(1000L * delay);
-              var t =
-                  request(
-                      oauth + "token",
-                      "client_id="
-                          + id
-                          + "&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code="
-                          + URLEncoder.encode(
-                              d.get("device_code").getAsString(), StandardCharsets.UTF_8),
-                      null);
-              if (t.has("access_token")) {
-                access = t.get("access_token").getAsString();
-                break;
-              }
-              String error = t.get("error").getAsString();
-              if (error.equals("slow_down")) delay += 5;
-              else if (!error.equals("authorization_pending")) {
-                message = "認証を中断";
-                return;
-              }
-            }
-            if (access == null) {
-              message = "コードの期限切れ";
-              return;
-            }
-            code = "";
-            phase = message = "Xbox Live";
-            var gson = new Gson();
-            var u =
-                request(
-                    "https://user.auth.xboxlive.com/user/authenticate",
-                    gson.toJson(
-                        Map.of(
-                            "Properties",
-                            Map.of(
-                                "AuthMethod",
-                                "RPS",
-                                "SiteName",
-                                "user.auth.xboxlive.com",
-                                "RpsTicket",
-                                "d=" + access),
-                            "RelyingParty",
-                            "http://auth.xboxlive.com",
-                            "TokenType",
-                            "JWT")),
-                    null);
-            phase = message = "Xbox XSTS";
-            var x =
-                request(
-                    "https://xsts.auth.xboxlive.com/xsts/authorize",
-                    gson.toJson(
-                        Map.of(
-                            "Properties",
-                            Map.of(
-                                "SandboxId",
-                                "RETAIL",
-                                "UserTokens",
-                                List.of(u.get("Token").getAsString())),
-                            "RelyingParty",
-                            "rp://api.minecraftservices.com/",
-                            "TokenType",
-                            "JWT")),
-                    null);
-            String hash =
-                x.getAsJsonObject("DisplayClaims")
-                    .getAsJsonArray("xui")
-                    .get(0)
-                    .getAsJsonObject()
-                    .get("uhs")
-                    .getAsString();
-            phase = message = "Minecraft";
-            String token =
-                request(
-                        api + "authentication/login_with_xbox",
-                        gson.toJson(
-                            Map.of(
-                                "identityToken",
-                                "XBL3.0 x=" + hash + ";" + x.get("Token").getAsString())),
-                        null)
-                    .get("access_token")
-                    .getAsString();
-            phase = message = "Java 版プロフィール";
-            var profile = request(api + "minecraft/profile", null, token);
-            String name = profile.get("name").getAsString();
-            UUID uuid =
-                UUID.fromString(
-                    profile
-                        .get("id")
-                        .getAsString()
-                        .replaceFirst("(.{8})(.{4})(.{4})(.{4})(.{12})", "$1-$2-$3-$4-$5"));
+            String token = auth.getMinecraftToken().getUpToDate().getToken();
+            var profile = auth.getMinecraftProfile().getUpToDate();
+            if (!name.equalsIgnoreCase(profile.getName())) throw new IllegalStateException();
             var session =
                 new Session(
-                    name, uuid, token, Optional.empty(), Optional.of(id), Session.AccountType.MSA);
+                    profile.getName(),
+                    profile.getId(),
+                    token,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Session.AccountType.MSA);
             mc().execute(
                     () -> {
-                      for (String n : Accounts.saved())
-                        if (n.equalsIgnoreCase(name)) cfg.remove("alt." + n);
-                      sessions.put(name, session);
-                      put("alt." + name, "ms");
-                      save();
-                      message = name + " を保存";
+                      joining.remove(name);
+                      if (!dark || origin != mc().getNetworkHandler() || sessions.get(name) != auth)
+                        return;
+                      try {
+                        Accounts.connect(name, session);
+                      } catch (Exception ex) {
+                        Alt.report(name + " の接続に失敗");
+                      }
                     });
-          } catch (Exception ex) {
-            message =
-                phase
-                    + " で失敗"
-                    + (ex instanceof IllegalStateException
-                            && String.valueOf(ex.getMessage()).matches("HTTP [0-9]+")
-                        ? " " + ex.getMessage()
-                        : "");
-          } finally {
-            busy = false;
-            code = "";
+          } catch (Exception | LinkageError ex) {
+            mc().execute(
+                    () -> {
+                      joining.remove(name);
+                      if (sessions.remove(name, auth)) Alt.report("Microsoft に再ログインしてください");
+                    });
           }
         });
   }
@@ -202,6 +196,10 @@ final class Microsoft {
                   response,
                   PacketCallbacks.always(() -> slot.connection.setupEncryption(decrypt, encrypt)));
           } catch (Exception e) {
+            mc().execute(
+                    () -> {
+                      if (sessions.get(slot.user) == slot.login) sessions.remove(slot.user);
+                    });
             slot.failure = "Microsoft に再ログインしてください";
             slot.connection.disconnect(Text.literal(slot.failure));
           }

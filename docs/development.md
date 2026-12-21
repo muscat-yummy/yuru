@@ -4,7 +4,7 @@
 
 ## CI とビルド
 
-Python 3.10 以上と Java 17 以上を PATH に入れて、リポジトリ直下で python build.py を実行。Windows は py -3 build.py でも可。初回は依存ファイルをダウンロードし SHA-256 で照合する。Minecraft 本体や各ライブラリは同梱しない。Yarn の named でコンパイルし Tiny Remapper で intermediary に変換。Mixin の対象メソッドは 1.20.4 の intermediary 名で固定している。他バージョン向けにバージョン文字列だけを書き換えないこと。
+Python 3.10 以上、Maven 3.9、JDK 17 以上を PATH に入れて、リポジトリ直下で python build.py を実行。Windows は py -3 build.py でも可。初回は依存ファイルをダウンロードし SHA-256 で照合する。Minecraft 本体は同梱しない。MinecraftAuth 5.0.2 と依存ライブラリは auth/pom.xml で名前空間を分けて同梱する。auth/Check.java は配布 jar だけで Java 版の認証ビルダーと端末コードのリンクをオフライン確認する。Yarn の named でコンパイルし Tiny Remapper で intermediary に変換。Mixin の対象メソッドは 1.20.4 の intermediary 名で固定している。他バージョン向けにバージョン文字列だけを書き換えないこと。
 
 GitHub Actions の Fabric 1.20.4 ジョブはビルド後に `python ci/verify.py` でクラス・画像・同梱ライブラリを検査し、jar と SHA-256 を成果物にまとめる。ゲーム起動テストは CI に含めていない。Baritone の公式 jar はビルド時に取得する。設定済みの検証値は dependencies.json にある。手元の改変版を使う場合は同じ場所に置き、検証値も合わせる。
 

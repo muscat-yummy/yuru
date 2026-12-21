@@ -44,6 +44,7 @@ public final class Accounts {
 
   static class Slot {
     final Session session;
+    Object login;
     net.minecraft.client.session.ProfileKeys keys =
         net.minecraft.client.session.ProfileKeys.MISSING;
     final ClientConnection connection;
@@ -216,9 +217,15 @@ public final class Accounts {
   }
 
   static void open(String user) throws Exception {
-    boolean online = "ms".equals(cfg.getProperty("alt." + user));
-    if (online && !Microsoft.sessions.containsKey(user))
-      throw new IllegalArgumentException("Microsoft に再ログインしてください");
+    if ("ms".equals(cfg.getProperty("alt." + user))) {
+      Microsoft.join(user);
+      return;
+    }
+    connect(user, null);
+  }
+
+  static void connect(String user, Session authorized) throws Exception {
+    boolean online = authorized != null;
     begin();
     if (slots.containsKey(user) || Alt.peers.keySet().stream().anyMatch(user::equalsIgnoreCase))
       throw new IllegalArgumentException("同名のアカウントが接続中");
@@ -233,7 +240,7 @@ public final class Accounts {
     var id = UUID.nameUUIDFromBytes(("OfflinePlayer:" + user).getBytes(StandardCharsets.UTF_8));
     Session session =
         online
-            ? Microsoft.sessions.get(user)
+            ? authorized
             : new Session(
                 user, id, "0", Optional.empty(), Optional.empty(), Session.AccountType.LEGACY);
     var ctor = root.bot.getClass().getDeclaredConstructor(MinecraftClient.class);
@@ -245,6 +252,7 @@ public final class Accounts {
                 ? ClientConnection.connectLocal(endpoint)
                 : new ClientConnection(NetworkSide.CLIENTBOUND),
             (IBaritone) ctor.newInstance(mc()));
+    if (online) slot.login = Microsoft.sessions.get(user);
     slot.hud = new InGameHud(mc(), mc().getItemRenderer());
     slot.connecting = true;
     owned.add(slot.connection);
