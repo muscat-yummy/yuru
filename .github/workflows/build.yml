@@ -36,34 +36,3 @@ jobs:
           name: Alt-Companion
           path: examples/alt-companion/alt_companion-1.0.0.jar
           if-no-files-found: error
-
-  publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == '191e2bbe3849262111d9cfa80b11638a4b9877e7'
-    needs: build
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          merge-multiple: true
-      - name: Publish and compare both jars
-        env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          jar=Yuru-0.6.3-1.20.4.jar
-          addon=alt_companion-1.0.0.jar
-          sha256sum "$jar" | cmp - checksums.txt
-          sha256sum "$addon" >> checksums.txt
-          gh release create v0.6.3 "$jar" "$addon" checksums.txt --target "$GITHUB_SHA" --title "Yuru Client 0.6.3" --notes 'Fabric 1.20.4 · Addons
-
-          Yuru 本体と、必要に応じて Alt Companion を mods に入れて再起動。
-          Advanced → Alt Tool で参加したサブの名前を押すと、現在地の確認、呼び寄せ、作業停止が使えます。Modules に Alt Health も追加されます。
-
-          [アドオンの作り方](https://github.com/muscat-yummy/yuru/blob/main/docs/addons.md)' --latest
-          gh release download v0.6.3 -p "*.jar" -D verify
-          cmp "$jar" "verify/$jar"
-          cmp "$addon" "verify/$addon"
