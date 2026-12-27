@@ -1139,10 +1139,46 @@ public class Panel extends Screen {
       round(x + width - 3, y + (int) (shown * (rows * height - 21) / limit), 2, 20, 1, muted);
   }
 
+  int addonPage;
+
+  void addonActions(int r, int b) {
+    panel(right, 73, rw, H - 92, "Addons");
+    action("戻る", r + b - 58, 81, 58, false, () -> view(0));
+    boolean ready = Addons.ready(Accounts.slots.get(chosen));
+    text(ready ? "対象   " + chosen : "左で参加中のサブの名前を選択", r, 119, ready ? ink : muted);
+    int rows = Math.max(1, (H - 208) / 48);
+    int last = Math.max(0, (Addons.actions.size() - 1) / rows);
+    addonPage = Math.min(addonPage, last);
+    for (int j = 0; j < rows; j++) {
+      int index = addonPage * rows + j;
+      if (index >= Addons.actions.size()) break;
+      var a = Addons.actions.get(index);
+      int y = 140 + j * 48;
+      round(r, y, b, 43, 5, ready && over(r, y, b, 43) ? raised : mix(card, raised, .5));
+      text(fit(a.label(), b - 98), r + 8, y + 7, ready ? ink : muted);
+      text(fit(a.source(), 76), r + b - 83, y + 7, muted);
+      text(fit(a.description(), b - 16), r + 8, y + 25, muted);
+      hit(r, y, b, 43, () -> note(fit(Addons.invoke(a, chosen), b)));
+    }
+    if (last > 0) {
+      if (addonPage > 0) action("前へ", r, H - 56, 60, false, () -> addonPage--);
+      center((addonPage + 1) + " / " + (last + 1), r, H - 48, b, muted);
+      if (addonPage < last) action("次へ", r + b - 60, H - 56, 60, false, () -> addonPage++);
+    }
+  }
+
   void accounts() {
     int x = left + 15, w = lw - 30, r = right + 15, b = rw - 30;
     panel(left, 73, lw, H - 92, "保存したサブ");
     action("本体に戻る", x + w - 93, 81, 93, false, () -> Accounts.back());
+    if (!Addons.actions.isEmpty())
+      action("Addons", x + w - 162, 81, 64, altView == 3, () -> {
+        if (altView == 3) { view(0); return; }
+        if (!Addons.ready(Accounts.slots.get(chosen)))
+          chosen = Accounts.slots.values().stream().filter(Addons::ready)
+              .map(s -> s.user).findFirst().orElse("");
+        view(3);
+      });
     var users = new ArrayList<>(Accounts.saved());
     for (String n : Alt.peers.keySet())
       if (!users.contains(n) && !n.equalsIgnoreCase(Accounts.hostName())) users.add(n);
@@ -1160,6 +1196,9 @@ public class Panel extends Screen {
       boolean ms = "ms".equals(cfg.getProperty("alt." + name));
       round(
           x, y, w - 7, 40, 5, chosen.equals(name) ? mix(card, accent, .18) : mix(card, raised, .4));
+      if (Addons.ready(slot) && !Addons.actions.isEmpty()) {
+        hit(x, y, w - 157, 40, () -> { chosen = name; view(3); });
+      }
       title(name, x + 8, y + 6, 1);
       text(
           (ms ? "Microsoft  " : "") + (online ? "参加中" : slot != null ? "接続中" : "未参加"),
@@ -1225,6 +1264,7 @@ public class Panel extends Screen {
     }
     unclip();
     text(fit(Alt.status.isBlank() ? "参加すると本体と同じワールドに入ります" : Alt.status, w), x, H - 44, muted);
+    if (altView == 3) { addonActions(r, b); return; }
     panel(right, 73, rw, 179, altView == 2 ? "チャット  /  " + chosen : "サブを追加");
     if (altView == 2) {
       drawField(r, 116, b);
@@ -1781,14 +1821,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.6.2", right + rw - 92, 94, 74);
+    pill("v0.6.3", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.6.2 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.6.3 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {
@@ -1810,6 +1850,8 @@ public class Panel extends Screen {
       hit(x - 5, y, w + 10, 29, () -> copy(s));
     }
     panel(right, 174, rw, 210, "実行環境");
+    action("Addons  " + Addons.loaded.size(), r + b - 92, 181, 92, false,
+        () -> say(Addons.loaded.isEmpty() ? "Addons  0" : "Addons  /  " + String.join(", ", Addons.loaded)));
     String[] keys = {"Minecraft", "Fabric Loader", "Java", "モード", "有効なモジュール"};
     var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
     String[] values = {

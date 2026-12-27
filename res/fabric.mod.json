@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "yuru",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "name": "Yuru Client",
   "environment": "client",
   "mixins": [
@@ -17,5 +17,10 @@
     {
       "file": "META-INF/jars/baritone-api-fabric-1.10.2.jar"
     }
-  ]
+  ],
+  "entrypoints": {
+    "client": [
+      "yuru.Addons"
+    ]
+  }
 }

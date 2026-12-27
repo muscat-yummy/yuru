@@ -342,6 +342,7 @@ public class Y {
     Extra.tick();
     Basics.tick();
     if (p == null || c.world == null) return;
+    Addons.tickModules();
     Overlay.scan();
     if (ticks % 5 == 0) {
       Set<UUID> now = new HashSet<>();

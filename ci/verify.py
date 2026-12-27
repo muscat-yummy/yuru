@@ -30,3 +30,16 @@ with zipfile.ZipFile(archive) as z:
 checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
 Path('checksums.txt').write_text(f'{checksum}  {archive.name}\n')
 print(archive, checksum)
+
+# Compile an independent addon against the final remapped release, then run its callbacks.
+import os
+import subprocess
+import sys
+example = Path("examples/alt-companion")
+subprocess.run([sys.executable, example / "build.py", archive], check=True)
+addon = example / "alt_companion-1.0.0.jar"
+with zipfile.ZipFile(addon) as jar:
+    assert not any(path.startswith("yuru/") for path in jar.namelist())
+    entry = json.loads(jar.read("fabric.mod.json"))["entrypoints"]["yuru"][0]
+subprocess.run(["java", "-cp", os.pathsep.join(map(str, [archive, addon])),
+                "ci/AddonCheck.java", entry], check=True)

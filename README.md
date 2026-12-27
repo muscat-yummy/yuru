@@ -41,6 +41,12 @@ Java 17 以上が必要です。Fabric API は不要です。Baritone は同梱�
 
 [モジュールとコマンドのガイド](docs/guide.md) · [Alt Tool の使い方](docs/guide.md#alt-tool)
 
+## Addons
+
+アドオンの jar を Yuru と一緒に `mods` に入れて再起動すると、Alt Tool に操作ボタン、Modules に機能を追加できます。
+
+[アドオンの作り方](docs/addons.md) · [Alt Companion のサンプル](examples/alt-companion) · [Java API](src/YuruAddon.java)
+
 ## Building
 
 Python 3.10 以上、Maven 3.9、JDK 17 以上を用意し、リポジトリ直下で実行します。
