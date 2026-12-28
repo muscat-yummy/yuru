@@ -2,7 +2,7 @@
 
 Fabric 1.20.4 · Java 17 · Yuru Client 0.6.3
 
-## 使う
+## サンプルを使う
 
 1. [Releases](https://github.com/muscat-yummy/yuru/releases/tag/v0.6.3) から本体と `alt_companion-1.0.0.jar` を入手する。
 2. 遊ぶインスタンスの `mods` に両方の jar を置く。旧版の Yuru は外して Minecraft を起動し直す。
