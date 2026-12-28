@@ -31,33 +31,3 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
-
-  publish:
-    if: github.event_name == 'push' && github.event.before == '3502a17f1ce037b9a5c051bc721b7e497b1005de'
-    needs: build
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Yuru-Client-Fabric-1.20.4
-      - name: Compare public addon API and publish
-        env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          jar=Yuru-0.6.5-1.20.4.jar
-          old=Yuru-0.6.4-1.20.4.jar
-          sha256sum "$jar" | cmp - checksums.txt
-          gh release download v0.6.4 -p "$old"
-          for file in "$old" "$jar"; do
-            jar tf "$file" | grep '^yuru/api/.*.class$' | sort | sed 's/.class$//;s|/|.|g' | xargs javap -public -s -classpath "$file" > "$file.api"
-          done
-          diff -u "$old.api" "$jar.api"
-          gh release create v0.6.5 "$jar" checksums.txt --target "$GITHUB_SHA" --title "Yuru Client 0.6.5" --notes 'Fabric 1.20.4
-
-          Addons を独立タブに変更。名前・Mod ID で検索し、機能をアドオンごとに表示します。サブ操作は Advanced → Addons で対象を選択。従来の登録 API は共通です。' --latest
-          gh release download v0.6.5 -p "$jar" -D verify
-          cmp "$jar" "verify/$jar"

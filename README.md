@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/muscat-yummy/yuru/releases/download/v0.6.4/Yuru-0.6.4-1.20.4.jar"><strong>Download v0.6.4 (.jar)</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/muscat-yummy/yuru/releases/download/v0.6.5/Yuru-0.6.5-1.20.4.jar"><strong>Download v0.6.5 (.jar)</strong></a> &nbsp;·&nbsp;
   <a href="https://github.com/muscat-yummy/yuru/releases">Releases</a> &nbsp;·&nbsp;
   <a href="docs/guide.md">使い方</a> &nbsp;·&nbsp;
   <a href="https://github.com/muscat-yummy/yuru/issues">Issues</a>
@@ -43,7 +43,7 @@ Java 17 以上が必要です。Fabric API は不要です。Baritone は同梱�
 
 ## Addons
 
-アドオンの jar を Yuru と一緒に `mods` に入れて再起動すると、Alt Tool に操作ボタン、Modules に機能を追加できます。
+アドオンの jar を Yuru と一緒に `mods` に入れて再起動すると、**Addons** に機能が並びます。サブを操作する場合は Advanced で Alt Tool から参加させ、Addons 内で対象を選びます。
 
 [アドオンの作り方](docs/addons.md) · [Java API](src/YuruAddon.java)
 
