@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/muscat-yummy/yuru/releases/download/v0.6.5/Yuru-0.6.5-1.20.4.jar"><strong>Download v0.6.5 (.jar)</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/muscat-yummy/yuru/releases/download/v0.6.6/Yuru-0.6.6-1.20.4.jar"><strong>Download v0.6.6 (.jar)</strong></a> &nbsp;·&nbsp;
   <a href="https://github.com/muscat-yummy/yuru/releases">Releases</a> &nbsp;·&nbsp;
   <a href="docs/guide.md">使い方</a> &nbsp;·&nbsp;
   <a href="https://github.com/muscat-yummy/yuru/issues">Issues</a>
@@ -40,6 +40,12 @@ Java 17 以上が必要です。Fabric API は不要です。Baritone は同梱�
 - チャットで `*` を入力するとコマンド候補が開きます。<kbd>↑</kbd> <kbd>↓</kbd> で選んで <kbd>Tab</kbd> で補完します。
 
 [モジュールとコマンドのガイド](docs/guide.md) · [Alt Tool の使い方](docs/guide.md#alt-tool)
+
+## Combat
+
+Advanced の **Alt Tool** でサブを参加させ、**Combat** で名前を選びます。Duel は操作中のキャラと対戦、Target は名前で相手を指定、Counter は攻撃されたときに反撃します。
+
+Panda Duel を使っていた場合は起動前に旧 `panda_duel-*.jar` を外してください。[操作方法とコマンド](docs/guide.md#combat)
 
 ## Addons
 
