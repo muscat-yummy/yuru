@@ -21,9 +21,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Build and remap the client
-        run: |
-          grep -A28 "class IdleKeys" src/*.java || true
-          python build.py
+        run: python build.py
       - name: Check packaged classes, resources and Baritone
         run: python ci/verify.py
       - uses: actions/upload-artifact@v4
@@ -33,28 +31,3 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
-
-  publish:
-    if: github.event_name == 'push' && github.event.before == 'f200f8bb33cbc0888578e2177382d995f23304a2'
-    needs: build
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Yuru-Client-Fabric-1.20.4
-      - env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          jar=Yuru-0.6.4-1.20.4.jar
-          sha256sum "$jar" | cmp - checksums.txt
-          gh release create v0.6.4 "$jar" checksums.txt --target "$GITHUB_SHA" --title "Yuru Client 0.6.4" --notes 'Fabric 1.20.4
-
-          Alt Tool の公開 API でサブごとに移動・視点・攻撃・アイテム使用を制御できるようになりました。操作中のサブは Alt Tool から停止できます。
-
-          [Addon API](https://github.com/muscat-yummy/yuru/blob/main/docs/addons.md)' --latest
-          gh release download v0.6.4 -p "$jar" -D verify
-          cmp "$jar" "verify/$jar"
