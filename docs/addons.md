@@ -1,16 +1,20 @@
 # Yuru Addons
 
-Fabric 1.20.4 · Java 17 · Yuru Client 0.6.4
+Fabric 1.20.4 · Java 17 · Yuru Client 0.6.5
 
 ## 導入
 
-Yuru 本体の jar と使いたいアドオンの jar を同じ `mods` フォルダに置いて起動する。Delete → About → Addons で読み込んだ数を確認できる。ボタンを押すと ID がローカルチャットに出る。
+Yuru 本体の jar と使いたいアドオンの jar を同じ `mods` フォルダに置いて起動する。Delete → Addons を開く。左でアドオン名や Mod ID を検索し、右で機能を使う。モジュールのオン・オフは Modules と共通。
+
+サブを使う場合は Advanced に切り替え、Alt Tool で参加させる。Addons に戻り、アドオンを選んで「サブを選択」→ 対象の名前 →「実行」の順に押す。「変更」で対象を切り替える。継続操作を止めるには操作中のサブを選び「停止」を押す。
+
+0.6.4 の登録 API はそのまま使える。既存の altAction と module は Mod ID ごとに自動でまとまる。
 
 アドオンは通常の Fabric Mod と同じ権限で動く。信頼できる jar だけを入れる。削除はゲームを閉じて対象の jar を外す。Meteor 用の jar とは互換性がない。
 
 ## アドオンを作る
 
-JDK 17 以上と配布版の Yuru 本体を用意する。以下は Alt Tool にボタンを登録する最小構成。空の作業フォルダに本体の jar と次の2ファイルを置く。
+JDK 17 以上と配布版の Yuru 本体を用意する。以下は Addons にサブ操作ボタンを登録する最小構成。空の作業フォルダに本体の jar と次の2ファイルを置く。
 
 ### fabric.mod.json
 
@@ -54,11 +58,11 @@ public final class FoodCheck implements YuruAddon {
 作業フォルダで次を実行する。
 
 ```sh
-javac --release 17 -encoding UTF-8 -proc:none -cp Yuru-0.6.4-1.20.4.jar -d classes FoodCheck.java
+javac --release 17 -encoding UTF-8 -proc:none -cp Yuru-0.6.5-1.20.4.jar -d classes FoodCheck.java
 jar --create --file food_check-1.0.0.jar fabric.mod.json -C classes example
 ```
 
-生成した jar を本体と一緒に導入し、Advanced → Alt Tool で参加中のサブの名前を押す。
+生成した jar を本体と一緒に導入し、Advanced → Addons → Food Check で参加中のサブを選ぶ。
 
 公開するときは自分の Mod ID とパッケージ名に変える。エントリーポイントにはパッケージを含むクラス名を書く。通常の Fabric プロジェクトでも同じ登録方法を使える。Minecraft のクラスを直接参照する場合は Loom 等でマッピングと remap を設定する。
 
@@ -70,7 +74,7 @@ jar --create --file food_check-1.0.0.jar fabric.mod.json -C classes example
 
 | 登録メソッド | 表示先と動作 |
 |---|---|
-| `altAction(label, description, callback)` | Alt Tool → Addons で選んだ参加中のサブに対してクリック時に実行。ラベル30文字、説明80文字まで |
+| `altAction(label, description, callback)` | Addons で選んだ参加中のサブに対してクリック時に実行。ラベル30文字、説明80文字まで |
 | `module(name, description, advanced, callback)` | Modules → その他に追加。有効かつワールド参加中に毎クライアントtick実行。advanced が true なら Advanced 限定。説明38文字まで |
 
 モジュール名は半角英字で始め、英数字・半角スペース・ハイフン・下線の24文字以内にする。既存名との重複は大文字小文字を区別せずエラーになる。名前は設定とキーバインドにも使うため公開後は変更に注意。短い説明のほうが小さい画面で読みやすい。
@@ -93,10 +97,10 @@ jar --create --file food_check-1.0.0.jar fabric.mod.json -C classes example
 
 ## サブを毎 tick 操作する（0.6.4 以降）
 
-Alt Tool のボタン内で `alt.control(callback)` を呼ぶと、選んだサブのワールド更新直前に毎 tick コールバックが動く。メニューを閉じても継続する。複数のサブにそれぞれ別の処理を登録できる。状態は登録するコールバックごとに持つ。
+Addons のサブ操作ボタン内で `alt.control(callback)` を呼ぶと、選んだサブのワールド更新直前に毎 tick コールバックが動く。メニューを閉じても継続する。複数のサブにそれぞれ別の処理を登録できる。状態は登録するコールバックごとに持つ。
 
 - 戻り値は開始できたときだけ true。操作中のキャラ、死亡中、他の操作が登録済みのサブは開始できない。開始時はそのサブの Baritone を止める。
-- `alt.controller()` は操作中の Mod ID。空文字は未使用。`alt.stopControl()` は自分の操作を解除する。Alt Tool の「操作を停止」でも解除できる。
+- `alt.controller()` は操作中の Mod ID。空文字は未使用。`alt.stopControl()` は自分の操作を解除する。Addons の「停止」でも解除できる。
 - F8 などでそのサブに操作を切り替えたとき、切断時、死亡時、Standard への切替時、別の Baritone 作業の指示時、コールバックの例外時に解除する。
 - コールバックに渡る `Control` はその tick 専用。元の Alt や前の tick の Control を使い回さない。
 
@@ -119,5 +123,5 @@ Yarn と Fabric Loom で開発する場合、ボタン内の `alt.withMinecraft(
 ## 表示されないとき
 
 - About に ID がない場合は jar 直下の fabric.mod.json、クラス名、重複 ID、依存バージョンを確認。登録エラーは logs/latest.log で `Registration failed` を探す。
-- Alt Tool の Addons はボタンを登録した場合だけ表示される。別ウィンドウ連携のサブは対象外。
+- サブ選択欄は Advanced で altAction を登録したアドオンを選んだ場合だけ表示される。別ウィンドウ連携のサブは対象外。
 - モジュールが例外を投げると、そのモジュールをオフにする。原因はログで Mod ID とモジュール名から探せる。

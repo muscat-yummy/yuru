@@ -16,10 +16,10 @@ public class Panel extends Screen {
   long end, frame = start;
   double theme = dark ? 1 : 0, alpha;
   final String[] pages = {
-    "Modules", "Appearance", "Settings", "Keybinds", "Alt Tool", "About", "Baritone", "Configs"
+    "Modules", "Appearance", "Settings", "Keybinds", "Alt Tool", "About", "Baritone", "Configs", "Addons"
   };
   final String[] headings = {
-    "モジュール", "外観", "設定", "キー割り当て", "Alt Tool", "情報", "Baritone", "Configs"
+    "モジュール", "外観", "設定", "キー割り当て", "Alt Tool", "情報", "Baritone", "Configs", "Addons"
   };
   final String[] categories = {"すべて", "戦闘", "移動", "描画", "その他"};
   String details = "";
@@ -71,6 +71,7 @@ public class Panel extends Screen {
               case 4 -> placeholder();
               case 6 -> navigate ? "X Y Z  例  120 64 -30" : "ブロック名・ID で検索";
               case 7 -> "設定の名前";
+              case 8 -> "名前・Mod ID で検索";
               default -> "モジュールを検索…";
             }));
   }
@@ -201,6 +202,7 @@ public class Panel extends Screen {
             case 4 -> placeholder();
             case 6 -> navigate ? "X Y Z  例  120 64 -30" : "ブロック名・ID で検索";
             case 7 -> "設定の名前";
+              case 8 -> "名前・Mod ID で検索";
             default -> "モジュールを検索…";
           },
           x + 10,
@@ -320,6 +322,11 @@ public class Panel extends Screen {
       }
       case 7 -> {
         path(1, 3, 6, 3, 8, 5, 15, 5, 15, 14, 1, 14, 1, 3);
+      }
+      case 8 -> {
+        path(1,4,8,1,15,4,8,7,1,4);
+        path(1,8,8,11,15,8);
+        path(1,12,8,15,15,12);
       }
       case 5 -> {
         arc(8, 8, 7, 0, 2 * pi);
@@ -474,7 +481,7 @@ public class Panel extends Screen {
       input();
     }
     int row = 0;
-    for (int i : new int[] {0, 1, 2, 3, 7, 4, 6, 5}) {
+    for (int i : new int[] {0, 1, 2, 3, 7, 8, 4, 6, 5}) {
       if ((i == 4 || i == 6) && !dark) continue;
       int y = 70 + row++ * 31, id = i;
       if (page == i || over(9, y, 114, 27)) round(9, y, 114, 27, 5, page == i ? raised : card);
@@ -486,6 +493,7 @@ public class Panel extends Screen {
           114,
           27,
           () -> {
+            if (id == 8) { openExtensions(); return; }
             page = id;
             shown = 0;
             altView = 0;
@@ -504,6 +512,7 @@ public class Panel extends Screen {
         dark,
         () -> {
           switchMode();
+          detailMode(false);
           if (!dark && (page == 4 || page == 6)) {
             page = 0;
             listen = 0;
@@ -523,7 +532,8 @@ public class Panel extends Screen {
               "サブを保存して、遊んでいるワールドに参加させます",
               "バージョンと実行環境、よく使うコマンドを確認できます",
               "キャラとブロックを選んで採掘開始。複数人を選べます",
-              "モジュールの設定を JSON で保存・共有します"
+              "モジュールの設定を JSON で保存・共有します",
+              "アドオンを選んで機能を使ったり、サブを操作したりできます"
             }
             [page],
         headingX,
@@ -834,7 +844,7 @@ public class Panel extends Screen {
   void other() {
     int total = Math.min(W - 164, 810);
     left = 147 + (W - 164 - total) / 2;
-    rw = Math.round(total * .435f);
+    rw = page == 8 ? total - Math.round(total * .345f) - 10 : Math.round(total * .435f);
     lw = total - rw - 10;
     right = left + lw + 10;
     limit = 0;
@@ -846,6 +856,7 @@ public class Panel extends Screen {
       case 5 -> about();
       case 6 -> mining();
       case 7 -> configs();
+      case 8 -> addons();
     }
     if (System.nanoTime() < until) {
       int w = Ui.width(notice, 8.6f, false) + 32, x = left + (total - w) / 2;
@@ -1139,35 +1150,196 @@ public class Panel extends Screen {
       round(x + width - 3, y + (int) (shown * (rows * height - 21) / limit), 2, 20, 1, muted);
   }
 
-  int addonPage;
+  record Extension(String id, String name, String version, List<Addons.Action> actions,
+                   List<Addons.Module> modules) {}
 
-  void addonActions(int r, int b) {
-    panel(right, 73, rw, H - 92, "Addons");
-    action("戻る", r + b - 58, 81, 58, false, () -> view(0));
-    boolean ready = Addons.ready(Accounts.slots.get(chosen));
-    var target = Accounts.slots.get(chosen);
-    if (ready && target.control != null) {
-      text(fit(chosen + "  /  " + target.control.source, b - 82), r, 119, accent);
-      action("操作を停止", r + b - 76, 109, 76, true, () -> Controls.clear(target));
-    } else text(ready ? "対象   " + chosen : "左で参加中のサブの名前を選択", r, 119, ready ? ink : muted);
-    int rows = Math.max(1, (H - 208) / 48);
-    int last = Math.max(0, (Addons.actions.size() - 1) / rows);
-    addonPage = Math.min(addonPage, last);
-    for (int j = 0; j < rows; j++) {
-      int index = addonPage * rows + j;
-      if (index >= Addons.actions.size()) break;
-      var a = Addons.actions.get(index);
-      int y = 140 + j * 48;
-      round(r, y, b, 43, 5, ready && over(r, y, b, 43) ? raised : mix(card, raised, .5));
-      text(fit(a.label(), b - 98), r + 8, y + 7, ready ? ink : muted);
-      text(fit(a.source(), 76), r + b - 83, y + 7, muted);
-      text(fit(a.description(), b - 16), r + 8, y + 25, muted);
-      hit(r, y, b, 43, () -> note(fit(Addons.invoke(a, chosen), b)));
+  final List<Extension> extensions = Addons.loaded.stream().distinct().map(id -> {
+    var meta = net.fabricmc.loader.api.FabricLoader.getInstance()
+        .getModContainer(id).orElseThrow().getMetadata();
+    return new Extension(id, meta.getName(), meta.getVersion().getFriendlyString(),
+        Addons.actions.stream().filter(a -> a.source().equals(id)).toList(),
+        Addons.modules.stream().filter(m -> m.source().equals(id)).toList());
+  }).sorted(Comparator.comparing(Extension::name, String.CASE_INSENSITIVE_ORDER)).toList();
+
+  static String extensionId = "";
+  static final Map<String, String> targets = new HashMap<>();
+  boolean picking;
+  int detailScroll, detailLimit;
+  double detailShown;
+
+  void detailMode(boolean picker) {
+    picking = picker;
+    detailShown = detailScroll = detailLimit = 0;
+  }
+
+  void openExtensions() {
+    page = 8;
+    previousList = null;
+    scroll = listen = 0;
+    shown = until = 0;
+    detailMode(false);
+    input();
+  }
+
+  void detailList(int x, int y, int width, int count, int pitch) {
+    int rows = Math.max(1, (H - 28 - y) / pitch);
+    detailLimit = Math.max(0, count - rows);
+    detailScroll = Math.min(detailScroll, detailLimit);
+    detailShown = smooth(Math.min(detailShown, detailLimit), detailScroll);
+    int height = rows * pitch;
+    clip(x, y, width, height);
+    if (detailLimit > 0) {
+      int thumb = Math.max(16, height * rows / count);
+      round(x + width - 3, y, 3, height, 1, edge);
+      round(x + width - 3, y + (int)((height-thumb)*detailShown/detailLimit), 3, thumb, 1, accent);
     }
-    if (last > 0) {
-      if (addonPage > 0) action("前へ", r, H - 56, 60, false, () -> addonPage--);
-      center((addonPage + 1) + " / " + (last + 1), r, H - 48, b, muted);
-      if (addonPage < last) action("次へ", r + b - 60, H - 56, 60, false, () -> addonPage++);
+  }
+
+  void addons() {
+    int x = left + 13, w = lw - 26, r = right + 14, b = rw - 28;
+    panel(left, 73, lw, H - 92, "Installed");
+    pill("" + extensions.size(), x + w - 34, 83, 34);
+    drawField(x, 111, w);
+    String q = field.getText().strip().toLowerCase(Locale.ROOT);
+    var visible = extensions.stream().filter(e ->
+        (e.name() + " " + e.id()).toLowerCase(Locale.ROOT).contains(q)).toList();
+    if (visible.isEmpty()) {
+      center(extensions.isEmpty() ? "未インストール" : "該当するアドオンなし", x, 161, w, muted);
+      panel(right, 73, rw, H - 92, "Addons");
+      badgeIcon(8, r, 120);
+      text(extensions.isEmpty() ? "アドオンの jar を mods に入れて再起動" : "名前や Mod ID で検索できます",
+          r + 42, 131, ink);
+      if (extensions.isEmpty())
+        action("mods を開く", r, 168, 111, true, () ->
+            net.minecraft.util.Util.getOperatingSystem().open(
+                net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().resolve("mods").toFile()));
+      else action("検索をクリア", r, 168, 111, false, () -> field.setText(""));
+      return;
+    }
+    Extension ext = visible.stream().filter(e -> e.id().equals(extensionId)).findFirst().orElse(visible.get(0));
+    if (!ext.id().equals(extensionId)) {
+      extensionId = ext.id();
+      detailMode(false);
+    }
+    int rows = (H - 172) / 48;
+    if (q.isEmpty() && previousList != extensions) {
+      scroll = Math.min(visible.indexOf(ext), Math.max(0,visible.size()-rows));
+      shown = scroll;
+      previousList = extensions;
+    }
+    listStart(x, 145, w, rows, 48, visible.size());
+    for (int i=(int)shown; i<Math.min(visible.size(), (int)shown+rows+1); i++) {
+      var e = visible.get(i);
+      int y = 145 + (int)Math.round((i-shown)*48);
+      boolean selected = e == ext;
+      round(x, y, w-6, 43, 6, selected ? accent : over(x,y,w-6,43) ? muted : edge);
+      round(x+1, y+1, w-8, 41, 5, selected ? mix(card,accent,.17) : mix(card,raised,.5));
+      round(x+8,y+8,27,27,6,selected ? accent : raised);
+      center(e.id().substring(0,Math.min(2,e.id().length())).toUpperCase(Locale.ROOT),
+          x+8,y+17,27,selected ? color(0xffffff,0x101926) : ink);
+      title(fit(e.name(), (int)((w-58)*.78)), x+43, y+8, 1);
+      text(fit(e.id(), w-57), x+43, y+25, muted);
+      hit(x, y, w-6, 43, () -> { extensionId=e.id(); detailMode(false); });
+    }
+    unclip();
+    round(right,73,rw,H-92,8,card);
+    title(fit(ext.name(),(int)((b-85)*.64)),r,88,1.22f);
+    pill(fit(ext.version(),66),r+b-80,85,80);
+    text("操作  " + ext.actions().size() + "     /     モジュール  " + ext.modules().size(),r,110,muted);
+    box(r,130,b,1,edge);
+    int top=141;
+    String name = targets.getOrDefault(ext.id(),"");
+    var slot = Accounts.slots.get(name);
+    boolean ready = Addons.ready(slot);
+    if (!ext.actions().isEmpty() && dark) {
+      var online = Accounts.slots.values().stream().filter(Addons::ready).toList();
+      if (picking && !online.isEmpty()) {
+        title("サブを選択",r,148,1);
+        action("戻る",r+b-58,140,58,false,()->detailMode(false));
+        detailList(r,176,b,online.size(),40);
+        for (int i=(int)detailShown; i<online.size(); i++) {
+          int y=176+(int)Math.round((i-detailShown)*40);
+          if (y>=clipBottom) break;
+          var s=online.get(i);
+          boolean active = s == slot;
+          round(r,y,b-6,35,5,active ? mix(card,accent,.22) : over(r,y,b-6,35) ? raised : mix(card,raised,.45));
+          title(s.user,r+10,y+6,1);
+          text(fit(s.control!=null ? s.control.source : s==Accounts.active ? "手動操作中" : "参加中", b-100),r+10,y+20,muted);
+          action(active ? "選択中" : "選択",r+b-72,y+5,59,!active,()->{
+            targets.put(ext.id(),s.user);
+            detailMode(false);
+          });
+          hit(r,y,b-6,35,()->{ targets.put(ext.id(),s.user); detailMode(false); });
+        }
+        unclip();
+        return;
+      }
+      picking=false;
+      boolean controlled = ready && slot.control!=null;
+      round(r,140,b,43,6,mix(card,raised,.5));
+      text(controlled ? fit("操作中  /  "+slot.control.source,b-165) : "対象のサブ",r+10,147,muted);
+      title(ready ? name : online.isEmpty() ? "参加中のサブなし" : "未選択",r+10,164,1);
+      if (controlled) action("停止",r+b-133,149,45,false,()->Controls.clear(slot));
+      if (online.isEmpty()) action("Alt Tool",r+b-81,149,73,true,()->{
+        page=4; altView=scroll=0; shown=0; input();
+      });
+      else action(ready ? "変更" : "サブを選択",r+b-81,149,73,!ready,()->detailMode(true));
+      top=194;
+    } else if (!dark && (!ext.actions().isEmpty() || ext.modules().stream().anyMatch(Addons.Module::advanced))) {
+      text("サブ操作や拡張機能は左下で Advanced に切り替え",r,148,muted);
+      top=172;
+    }
+    int actions=dark ? ext.actions().size() : 0;
+    var modules=ext.modules().stream().filter(m->dark || !m.advanced()).toList();
+    int count=actions+modules.size();
+    if (count==0) {
+      text("このモードで使える機能はありません",r,top+10,muted);
+      return;
+    }
+    String hoverText = "";
+    detailList(r,top,b,count,48);
+    for (int i=(int)detailShown; i<count; i++) {
+      int y=top+(int)Math.round((i-detailShown)*48);
+      if (y>=clipBottom) break;
+      boolean isAction=i<actions;
+      var a=isAction ? ext.actions().get(i) : null;
+      var m=isAction ? null : modules.get(i-actions);
+      boolean hot=over(r,y,b-6,43) && (!isAction || ready);
+      round(r,y,b-6,43,6,hot ? raised : mix(card,raised,.38));
+      title(fit(isAction ? a.label() : m.name(),(int)((b-94)*.8)),r+10,y+7,1);
+      String description = isAction ? a.description() : m.description();
+      String shortText = fit(description,b-94);
+      text(shortText,r+10,y+25,muted);
+      if (!description.equals(shortText) && over(r,y,b-6,43) && my>=top && my<clipBottom)
+        hoverText = description;
+      if (isAction) {
+        if (ready) {
+          Runnable run=()->note(fit(Addons.invoke(a,name),b));
+          action("実行",r+b-71,y+9,56,true,run);
+          hit(r,y,b-6,43,run);
+        } else {
+          round(r+b-71,y+9,56,24,5,edge);
+          center("実行",r+b-71,y+17,56,muted);
+        }
+      } else {
+        Runnable change=()->flip("on."+m.name());
+        toggle("addon."+m.name(),r+b-48,y+14,on(m.name()),change);
+        hit(r,y,b-6,43,change);
+      }
+    }
+    unclip();
+    if (!hoverText.isEmpty()) {
+      List<String> lines = new ArrayList<>();
+      while (!hoverText.isEmpty()) {
+        int n = hoverText.length();
+        while (n > 1 && Ui.width(hoverText.substring(0,n),8.6f,false) > b-20) n--;
+        lines.add(hoverText.substring(0,n));
+        hoverText = hoverText.substring(n);
+      }
+      int height = 14 + lines.size()*13;
+      int y = my+height+20 < H ? my+14 : my-height-12;
+      round(r,y,b,height,5,ink);
+      for (int j=0;j<lines.size();j++) text(lines.get(j),r+10,y+9+j*13,bg);
     }
   }
 
@@ -1175,14 +1347,6 @@ public class Panel extends Screen {
     int x = left + 15, w = lw - 30, r = right + 15, b = rw - 30;
     panel(left, 73, lw, H - 92, "保存したサブ");
     action("本体に戻る", x + w - 93, 81, 93, false, () -> Accounts.back());
-    if (!Addons.actions.isEmpty())
-      action("Addons", x + w - 162, 81, 64, altView == 3, () -> {
-        if (altView == 3) { view(0); return; }
-        if (!Addons.ready(Accounts.slots.get(chosen)))
-          chosen = Accounts.slots.values().stream().filter(Addons::ready)
-              .map(s -> s.user).findFirst().orElse("");
-        view(3);
-      });
     var users = new ArrayList<>(Accounts.saved());
     for (String n : Alt.peers.keySet())
       if (!users.contains(n) && !n.equalsIgnoreCase(Accounts.hostName())) users.add(n);
@@ -1200,9 +1364,6 @@ public class Panel extends Screen {
       boolean ms = "ms".equals(cfg.getProperty("alt." + name));
       round(
           x, y, w - 7, 40, 5, chosen.equals(name) ? mix(card, accent, .18) : mix(card, raised, .4));
-      if (Addons.ready(slot) && !Addons.actions.isEmpty()) {
-        hit(x, y, w - 157, 40, () -> { chosen = name; view(3); });
-      }
       title(name, x + 8, y + 6, 1);
       text(
           (ms ? "Microsoft  " : "") + (online ? "参加中" : slot != null ? "接続中" : "未参加"),
@@ -1268,7 +1429,6 @@ public class Panel extends Screen {
     }
     unclip();
     text(fit(Alt.status.isBlank() ? "参加すると本体と同じワールドに入ります" : Alt.status, w), x, H - 44, muted);
-    if (altView == 3) { addonActions(r, b); return; }
     panel(right, 73, rw, 179, altView == 2 ? "チャット  /  " + chosen : "サブを追加");
     if (altView == 2) {
       drawField(r, 116, b);
@@ -1825,14 +1985,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.6.4", right + rw - 92, 94, 74);
+    pill("v0.6.5", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.6.4 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.6.5 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {
@@ -1855,7 +2015,7 @@ public class Panel extends Screen {
     }
     panel(right, 174, rw, 210, "実行環境");
     action("Addons  " + Addons.loaded.size(), r + b - 92, 181, 92, false,
-        () -> say(Addons.loaded.isEmpty() ? "Addons  0" : "Addons  /  " + String.join(", ", Addons.loaded)));
+        this::openExtensions);
     String[] keys = {"Minecraft", "Fabric Loader", "Java", "モード", "有効なモジュール"};
     var loader = net.fabricmc.loader.api.FabricLoader.getInstance();
     String[] values = {
@@ -1904,6 +2064,10 @@ public class Panel extends Screen {
   }
 
   public boolean mouseScrolled(double x, double y, double dx, double dy) {
+    if (page == 8 && x / scale >= right) {
+      detailScroll = Math.max(0, Math.min(detailLimit, detailScroll - (int)Math.signum(dy)));
+      return true;
+    }
     if (page == 6 && x / scale < right) {
       workerScroll = Math.max(0, Math.min(workerLimit, workerScroll - (int) Math.signum(dy)));
       return true;
@@ -1929,6 +2093,7 @@ public class Panel extends Screen {
       else field.keyPressed(k, scan, mods);
       return true;
     }
+    if (page == 8 && picking && k == 256) { detailMode(false); return true; }
     if (k == menu() || k == 256) {
       close();
       return true;
