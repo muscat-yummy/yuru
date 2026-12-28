@@ -1,6 +1,6 @@
 # Yuru Addons
 
-Fabric 1.20.4 · Java 17 · Yuru Client 0.6.3
+Fabric 1.20.4 · Java 17 · Yuru Client 0.6.4
 
 ## 導入
 
@@ -23,7 +23,7 @@ JDK 17 以上と配布版の Yuru 本体を用意する。以下は Alt Tool に
   "environment": "client",
   "entrypoints": { "yuru": ["example.FoodCheck"] },
   "depends": {
-    "yuru": ">=0.6.3 <0.7.0",
+    "yuru": ">=0.6.4 <0.7.0",
     "fabricloader": ">=0.15.0",
     "minecraft": "1.20.4",
     "java": ">=17"
@@ -54,7 +54,7 @@ public final class FoodCheck implements YuruAddon {
 作業フォルダで次を実行する。
 
 ```sh
-javac --release 17 -encoding UTF-8 -proc:none -cp Yuru-0.6.3-1.20.4.jar -d classes FoodCheck.java
+javac --release 17 -encoding UTF-8 -proc:none -cp Yuru-0.6.4-1.20.4.jar -d classes FoodCheck.java
 jar --create --file food_check-1.0.0.jar fabric.mod.json -C classes example
 ```
 
@@ -90,6 +90,31 @@ jar --create --file food_check-1.0.0.jar fabric.mod.json -C classes example
 | `chat(message)` | 選んだサブからサーバーに通常チャットを送信する。成功時 true。スラッシュコマンドは不可 |
 
 コールバックはクライアントスレッドで動く。長い処理や通信待ちは避ける。Client と Alt はコールバック中だけ使い、記録には不変の Player を使う。API は認証トークンを提供しない。
+
+## サブを毎 tick 操作する（0.6.4 以降）
+
+Alt Tool のボタン内で `alt.control(callback)` を呼ぶと、選んだサブのワールド更新直前に毎 tick コールバックが動く。メニューを閉じても継続する。複数のサブにそれぞれ別の処理を登録できる。状態は登録するコールバックごとに持つ。
+
+- 戻り値は開始できたときだけ true。操作中のキャラ、死亡中、他の操作が登録済みのサブは開始できない。開始時はそのサブの Baritone を止める。
+- `alt.controller()` は操作中の Mod ID。空文字は未使用。`alt.stopControl()` は自分の操作を解除する。Alt Tool の「操作を停止」でも解除できる。
+- F8 などでそのサブに操作を切り替えたとき、切断時、死亡時、Standard への切替時、別の Baritone 作業の指示時、コールバックの例外時に解除する。
+- コールバックに渡る `Control` はその tick 専用。元の Alt や前の tick の Control を使い回さない。
+
+| Control | 動作 |
+|---|---|
+| `self()` / `activeName()` / `tick()` | サブの状態、手動操作中のキャラ名、tick 番号 |
+| `move(forward, left, jump, sneak, sprint)` | 前後と左右は -1～1。前と左が正。後ろ3つは boolean。入力は毎 tick クリアされる |
+| `look(yaw, pitch)` / `lookAt(x, y, z)` | 度数またはワールド座標で視点を指定し、照準を更新 |
+| `aimedEntity()` / `cooldown()` | 照準先のエンティティ ID（なしは -1）、攻撃の回復度（0～1） |
+| `attack(entityId)` | 照準先と指定 ID が一致したら通常の攻撃操作を実行。戻り値は操作を行ったかどうか。命中やダメージの確定はサーバー側 |
+| `hotbar(index)` / `use(offHand)` / `releaseUse()` | スロット 0～8 の選択、手に持ったアイテムの使用（true でオフハンド）、使用終了 |
+| `stop()` | 操作を解除。呼び出したらコールバックから戻る |
+
+### Minecraft の機能を直接使う
+
+Yarn と Fabric Loom で開発する場合、ボタン内の `alt.withMinecraft(MinecraftClient.class, callback)` と、毎 tick の `control.minecraft(MinecraftClient.class)` から MinecraftClient を取得できる。実行中の player、world、interactionManager は選択したサブのもの。周囲のエンティティ、ブロック、装備、インベントリを通常の Minecraft API で操作できる。Minecraft のクラスを使う場合は配布前に remapJar を実行する。
+
+クライアント自体と描画、キー設定は共有される。グローバルなキー状態の変更は本体にも影響するので、移動には move を使う。非同期処理にクライアントやプレイヤーの参照を渡さない。コールバック終了時には本体が操作対象を復元する。
 
 ## 表示されないとき
 

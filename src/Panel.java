@@ -1145,7 +1145,11 @@ public class Panel extends Screen {
     panel(right, 73, rw, H - 92, "Addons");
     action("戻る", r + b - 58, 81, 58, false, () -> view(0));
     boolean ready = Addons.ready(Accounts.slots.get(chosen));
-    text(ready ? "対象   " + chosen : "左で参加中のサブの名前を選択", r, 119, ready ? ink : muted);
+    var target = Accounts.slots.get(chosen);
+    if (ready && target.control != null) {
+      text(fit(chosen + "  /  " + target.control.source, b - 82), r, 119, accent);
+      action("操作を停止", r + b - 76, 109, 76, true, () -> Controls.clear(target));
+    } else text(ready ? "対象   " + chosen : "左で参加中のサブの名前を選択", r, 119, ready ? ink : muted);
     int rows = Math.max(1, (H - 208) / 48);
     int last = Math.max(0, (Addons.actions.size() - 1) / rows);
     addonPage = Math.min(addonPage, last);
@@ -1821,14 +1825,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.6.3", right + rw - 92, 94, 74);
+    pill("v0.6.4", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.6.3 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.6.4 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {

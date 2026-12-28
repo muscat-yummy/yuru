@@ -23,9 +23,10 @@ with zipfile.ZipFile(archive) as z:
     for name in ('Y', 'Accounts', 'Ui', 'Jobs', 'Panel', 'Impact', 'Scene', 'Basics', 'Profiles', 'Commands', 'Options', 'Microsoft'):
         data = z.read(f'yuru/{name}.class')
         assert struct.unpack('>H', data[6:8])[0] == 61
-    for name in ("YuruAddon", "YuruAddon$Registry", "YuruAddon$Client", "YuruAddon$Player", "YuruAddon$Alt"):
+    for name in ("YuruAddon", "YuruAddon$Registry", "YuruAddon$Client", "YuruAddon$Player", "YuruAddon$Alt", "YuruAddon$Control"):
         z.getinfo(f"yuru/api/{name}.class")
     z.getinfo("yuru/Addons.class")
+    z.getinfo("yuru/Controls.class")
     assert b'net/minecraft/class_310' in z.read('yuru/Accounts.class')
     with zipfile.ZipFile(io.BytesIO(z.read(meta['jars'][0]['file']))) as bundled:
         assert json.loads(bundled.read('fabric.mod.json'))['version'] == '1.10.2'

@@ -43,6 +43,7 @@ public final class Accounts {
   static boolean closing;
 
   static class Slot {
+    Controls control;
     final Session session;
     Object login;
     net.minecraft.client.session.ProfileKeys keys =
@@ -181,6 +182,7 @@ public final class Accounts {
     c.interactionManager = null;
     c.world = null;
     c.inGameHud.clear();
+    Controls.clear(current);
     current.position = false;
   }
 
@@ -367,7 +369,7 @@ public final class Accounts {
     var bus = slot.bot.getGameEventHandler();
     c.gameRenderer.updateTargetedEntity(1);
     bus.onTick(provider.apply(EventState.PRE, TickEvent.Type.IN));
-    c.world.tickEntities();
+    Controls.tick(slot);
     bus.onPlayerUpdate(new PlayerUpdateEvent(EventState.POST));
     c.world.tick(() -> true);
     bus.onPostTick(provider.apply(EventState.POST, TickEvent.Type.IN));
@@ -384,6 +386,7 @@ public final class Accounts {
     if (c.player != null && c.player.currentScreenHandler != c.player.playerScreenHandler)
       c.player.closeHandledScreen();
     if (c.interactionManager != null) c.interactionManager.cancelBlockBreaking();
+    Controls.clear(next);
     KeyBinding.unpressAll();
     Y.releaseFlight();
     active.save();
@@ -407,6 +410,7 @@ public final class Accounts {
   }
 
   static void release(Slot slot) {
+    Controls.clear(slot);
     slot.canceled = true;
     if (slot.connection.getPacketListener() != null)
       retired.add(slot.connection.getPacketListener());
@@ -612,6 +616,7 @@ public final class Accounts {
   }
 
   static void job(Slot s, String command) {
+    if (!command.strip().equalsIgnoreCase("status")) Controls.clear(s);
     String result = s.ready() ? scope(s, () -> Jobs.execute(command)) : "接続待ち";
     Alt.report(s.user + "  " + result);
   }
@@ -621,6 +626,7 @@ public final class Accounts {
     if (root == null) return;
     back();
     for (Slot slot : slots.values()) {
+      Controls.clear(slot);
       if (slot == root || !slot.ready()) continue;
       scope(
           slot,

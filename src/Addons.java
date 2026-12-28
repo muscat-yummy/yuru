@@ -94,10 +94,31 @@ public final class Addons implements ClientModInitializer {
 
   static final class Selected extends Context implements YuruAddon.Alt {
     private final Accounts.Slot slot;
-    Selected(Accounts.Slot slot) { this.slot = slot; }
+    final String source;
+    boolean open = true;
+    Selected(Accounts.Slot slot, String source) { this.slot = slot; this.source = source; }
+
+    public boolean control(Consumer<Control> driver) {
+      validate();
+      return Controls.start(slot, source, driver);
+    }
+    public boolean stopControl() {
+      validate();
+      if (!source.equals(controller())) return false;
+      Controls.clear(slot);
+      return true;
+    }
+    public String controller() {
+      validate();
+      return slot.control == null ? "" : slot.control.source;
+    }
+    public <T> void withMinecraft(Class<T> type, Consumer<T> work) {
+      validate();
+      Accounts.scope(slot, () -> { work.accept(type.cast(mc())); return null; });
+    }
 
     private void validate() {
-      if (!ready(slot) || Accounts.slots.get(slot.user) != slot)
+      if (!open || !mc().isOnThread() || !ready(slot) || Accounts.slots.get(slot.user) != slot)
         throw new IllegalStateException("Disconnected");
     }
     public Player target() { validate(); return snapshot(slot.player); }
@@ -105,6 +126,7 @@ public final class Addons implements ClientModInitializer {
     public void select() { validate(); Accounts.pending = slot.user; }
     public String baritone(String command) {
       validate();
+      if (!command.strip().equalsIgnoreCase("status")) Controls.clear(slot);
       return Accounts.scope(slot, () -> Jobs.execute(command));
     }
   }
@@ -112,12 +134,17 @@ public final class Addons implements ClientModInitializer {
   static String invoke(Action action, String name) {
     var slot = Accounts.slots.get(name);
     if (!ready(slot)) return "参加中のサブを選んでください";
+    var selection = new Selected(slot, action.source);
+    var before = slot.control;
     try {
-      action.run.accept(new Selected(slot));
+      action.run.accept(selection);
       return name + "  /  " + action.label;
     } catch (RuntimeException | LinkageError | AssertionError e) {
+      if (slot.control != before) Controls.clear(slot);
       log.log(System.Logger.Level.ERROR, action.source + " / " + action.label, e);
       return action.source + " でエラー";
+    } finally {
+      selection.open = false;
     }
   }
 
