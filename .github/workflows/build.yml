@@ -31,8 +31,41 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Alt-Companion
-          path: examples/alt-companion/alt_companion-1.0.0.jar
-          if-no-files-found: error
+  cleanup:
+    if: github.event_name == 'push' && github.event.before == 'cd59013d7a89851ea9cfd1432bcf57f157f41d7a'
+    permissions:
+      contents: write
+      actions: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove only Alt Companion distribution
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v0.6.3
+          jar=Yuru-0.6.3-1.20.4.jar
+          gh release download "$tag" -p "$jar" -p checksums.txt
+          sha256sum "$jar" > host.txt
+          grep -Fx -f host.txt checksums.txt
+          if grep -q 'alt_companion-1.0.0.jar' checksums.txt; then
+            sed -i '/alt_companion-1\.0\.0\.jar$/d' checksums.txt
+            gh release upload "$tag" checksums.txt --clobber
+          fi
+          gh release edit "$tag" --notes 'Fabric 1.20.4 · Addons
+
+          Yuru-0.6.3-1.20.4.jar を mods に入れて起動。アドオンは任意です。
+
+          [アドオンの作り方](https://github.com/muscat-yummy/yuru/blob/main/docs/addons.md)'
+          if gh release view "$tag" --json assets -q '.assets[].name' | grep -Fxq alt_companion-1.0.0.jar; then
+            gh release delete-asset "$tag" alt_companion-1.0.0.jar --yes
+          fi
+          gh release view "$tag" --json assets -q '.assets[].name' | sort > actual
+          cat actual
+          printf '%s\n' "$jar" checksums.txt | sort | cmp - actual
+          gh release download "$tag" -p checksums.txt -D verify
+          cmp host.txt verify/checksums.txt
+          gh api --paginate "repos/$GH_REPO/actions/artifacts?name=Alt-Companion" --jq '.artifacts[] | select(.name=="Alt-Companion") | .id' > ids
+          while read -r id; do gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id"; done < ids
+          echo "Removed sample artifacts: $(wc -l < ids)"

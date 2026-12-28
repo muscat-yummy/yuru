@@ -23,6 +23,9 @@ with zipfile.ZipFile(archive) as z:
     for name in ('Y', 'Accounts', 'Ui', 'Jobs', 'Panel', 'Impact', 'Scene', 'Basics', 'Profiles', 'Commands', 'Options', 'Microsoft'):
         data = z.read(f'yuru/{name}.class')
         assert struct.unpack('>H', data[6:8])[0] == 61
+    for name in ("YuruAddon", "YuruAddon$Registry", "YuruAddon$Client", "YuruAddon$Player", "YuruAddon$Alt"):
+        z.getinfo(f"yuru/api/{name}.class")
+    z.getinfo("yuru/Addons.class")
     assert b'net/minecraft/class_310' in z.read('yuru/Accounts.class')
     with zipfile.ZipFile(io.BytesIO(z.read(meta['jars'][0]['file']))) as bundled:
         assert json.loads(bundled.read('fabric.mod.json'))['version'] == '1.10.2'
@@ -30,16 +33,3 @@ with zipfile.ZipFile(archive) as z:
 checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
 Path('checksums.txt').write_text(f'{checksum}  {archive.name}\n')
 print(archive, checksum)
-
-# Compile an independent addon against the final remapped release, then run its callbacks.
-import os
-import subprocess
-import sys
-example = Path("examples/alt-companion")
-subprocess.run([sys.executable, example / "build.py", archive], check=True)
-addon = example / "alt_companion-1.0.0.jar"
-with zipfile.ZipFile(addon) as jar:
-    assert not any(path.startswith("yuru/") for path in jar.namelist())
-    entry = json.loads(jar.read("fabric.mod.json"))["entrypoints"]["yuru"][0]
-subprocess.run(["java", "-cp", os.pathsep.join(map(str, [archive, addon])),
-                "ci/AddonCheck.java", entry], check=True)

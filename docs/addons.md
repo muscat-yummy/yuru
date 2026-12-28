@@ -2,33 +2,15 @@
 
 Fabric 1.20.4 · Java 17 · Yuru Client 0.6.3
 
-## サンプルを使う
+## 導入
 
-1. [Releases](https://github.com/muscat-yummy/yuru/releases/tag/v0.6.3) から本体と `alt_companion-1.0.0.jar` を入手する。
-2. 遊ぶインスタンスの `mods` に両方の jar を置く。旧版の Yuru は外して Minecraft を起動し直す。
-3. Delete → About → Addons で読み込んだ数を確認する。押すと ID がローカルチャットに出る。
-4. Advanced → Alt Tool でサブを参加させ、左の名前を押す。右に表示された対象を確認して「現在地と体力」を押す。表示された座標はサーバーには送られない。
-5. Modules で `Alt Health` を検索してオンにすると、サブの体力がハート3個以下になったときに通知する。
-
-「ここに呼ぶ」は同じディメンションで操作中のキャラの現在地を目的地にする。実行中の Baritone の指示が変わるので、採掘を続けたい場合は「現在地と体力」で確認する。
+Yuru 本体の jar と使いたいアドオンの jar を同じ `mods` フォルダに置いて起動する。Delete → About → Addons で読み込んだ数を確認できる。ボタンを押すと ID がローカルチャットに出る。
 
 アドオンは通常の Fabric Mod と同じ権限で動く。信頼できる jar だけを入れる。削除はゲームを閉じて対象の jar を外す。Meteor 用の jar とは互換性がない。
 
-## 初めて作る
+## アドオンを作る
 
-[サンプル一式](../examples/alt-companion) をコピーする。必要なものは JDK 17 以上と Python 3.10 以上、配布版 Yuru の jar。Fabric API や Gradle を追加せずに、Yuru が公開する Java API だけで作れる。
-
-サンプルのフォルダに本体の jar を置き、そのフォルダで次を実行する。
-
-```sh
-python build.py Yuru-0.6.3-1.20.4.jar
-```
-
-`alt_companion-1.0.0.jar` が同じ場所にできる。ビルドは毎回空の一時フォルダで行う。本体のクラスは配布物に含めない。
-
-## 自作のボタンを1個追加する
-
-コピーしたフォルダの AltCompanion.java を消し、次の2ファイルとサンプルの [build.py](../examples/alt-companion/build.py) を置く。上と同じコマンドで `food_check-1.0.0.jar` ができる。
+JDK 17 以上と配布版の Yuru 本体を用意する。以下は Alt Tool にボタンを登録する最小構成。空の作業フォルダに本体の jar と次の2ファイルを置く。
 
 ### fabric.mod.json
 
@@ -67,11 +49,22 @@ public final class FoodCheck implements YuruAddon {
 }
 ```
 
+### ビルド
+
+作業フォルダで次を実行する。
+
+```sh
+javac --release 17 -encoding UTF-8 -proc:none -cp Yuru-0.6.3-1.20.4.jar -d classes FoodCheck.java
+jar --create --file food_check-1.0.0.jar fabric.mod.json -C classes example
+```
+
+生成した jar を本体と一緒に導入し、Advanced → Alt Tool で参加中のサブの名前を押す。
+
 公開するときは自分の Mod ID とパッケージ名に変える。エントリーポイントにはパッケージを含むクラス名を書く。通常の Fabric プロジェクトでも同じ登録方法を使える。Minecraft のクラスを直接参照する場合は Loom 等でマッピングと remap を設定する。
 
 ## API
 
-[公開インターフェース全文](../src/YuruAddon.java) · [Alt Companion の実装](../examples/alt-companion/AltCompanion.java)
+[公開インターフェース全文](../src/YuruAddon.java)
 
 登録は起動時の `register` 内で完了する。ボタンとモジュールは複数登録できる。
 
