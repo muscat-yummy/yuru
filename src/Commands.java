@@ -9,7 +9,7 @@ import net.minecraft.registry.Registries;
 public final class Commands {
   static final String normal =
       "toggle on off active config preset bind unbind mark coords mode money help";
-  static final String advanced = " offline join leave change chat alts bot";
+  static final String advanced = " offline join leave change chat alts bot pvp";
   static String last = "";
   static java.lang.ref.WeakReference<Object> previous = new java.lang.ref.WeakReference<>(null);
   static int index;
@@ -51,6 +51,21 @@ public final class Commands {
         start = Math.max(start, input.lastIndexOf(',') + 1);
         while (start < input.length() && input.charAt(start) == ' ') start++;
         for (var m : mods.values()) if (dark || !m.advanced()) choices.add(m.name());
+      }
+      case "pvp" -> {
+        if (!dark) break;
+        int next=input.indexOf(' ',start);
+        if (next<0) {
+          choices.addAll(List.of("duel ","guard ","stop ","stats ","status "));
+          if (mc().world!=null)
+            for (var p:mc().world.getPlayers()) choices.add(p.getGameProfile().getName()+" ");
+          for (var s:Combat.subs())
+            for (var p:s.world.getPlayers()) choices.add(p.getGameProfile().getName()+" ");
+        } else {
+          if (input.substring(start,next).equalsIgnoreCase("stop")) choices.add("all");
+          start=next+1;
+          for (var s:Combat.subs()) choices.add(s.user);
+        }
       }
       case "config" -> {
         if (input.startsWith("*config load ")) {

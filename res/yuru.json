@@ -3,7 +3,7 @@
   "package": "yuru.mix",
   "compatibilityLevel": "JAVA_17",
   "client": [
-    "Loop",
+    "Loop","CombatDamage",
     "FallMovement","Melee",
     "Frame","Silhouette",
     "UseAccess","Ledge","Mining",

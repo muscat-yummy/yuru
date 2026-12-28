@@ -24,6 +24,7 @@ final class Controls {
   }
 
   static boolean start(Accounts.Slot slot, String id, Consumer<Control> fn) {
+    if (fn!=null && Combat.live.containsKey(slot)) clear(slot,"アドオンへ切り替え");
     if (!Addons.ready(slot) || slot == Accounts.active || slot.control != null
         || !slot.player.isAlive() || fn == null) return false;
     Accounts.scope(slot, () -> Jobs.execute("stop"));
@@ -31,11 +32,14 @@ final class Controls {
     return true;
   }
 
-  static void clear(Accounts.Slot s) {
+  static void clear(Accounts.Slot s) { clear(s,"別の操作へ切り替え"); }
+
+  static void clear(Accounts.Slot s,String reason) {
     Controls c = s.control;
     if (c == null) return;
     s.control = null;
-    if (c.sprinting) c.actor.setSprinting(false);
+    Combat.ended(s,reason);
+    if (c.sprinting || c.source.equals("Combat")) c.actor.setSprinting(false);
     if (c.using && c.actor.isUsingItem() && s.ready() && s.player == c.actor)
       Accounts.scope(s, () -> { s.manager.stopUsingItem(c.actor); return null; });
   }
@@ -44,7 +48,7 @@ final class Controls {
     Controls c = s.control;
     if (c == null) { mc().world.tickEntities(); return; }
     if (!Addons.ready(s) || s == Accounts.active || s.player != c.actor || !s.player.isAlive()) {
-      clear(s);
+      clear(s,!c.actor.isAlive()?"サブ死亡":s.player!=c.actor?"ディメンション変更":"サブ切断");
       mc().world.tickEntities();
       return;
     }
@@ -53,7 +57,7 @@ final class Controls {
       c.callback.accept(frame);
     } catch (RuntimeException | LinkageError | AssertionError e) {
       Addons.log.log(System.Logger.Level.ERROR, c.source + " / " + s.user, e);
-      clear(s);
+      clear(s,"内部エラー");
     } finally {
       frame.open = false;
     }

@@ -175,6 +175,7 @@ public class Y {
               say(m.name + (on(m.name) ? " ON" : " OFF"));
             }
           }
+          case "*pvp" -> Combat.command(arg);
           case "*chat" -> Accounts.chat(arg);
           case "*config" -> Profiles.command(arg);
           case "*preset" -> Commands.preset(arg);
@@ -312,6 +313,7 @@ public class Y {
 
   public static void tick() {
     Accounts.tick();
+    Combat.flush();
     var c = mc();
     var p = c.player;
     if (world != c.world) {

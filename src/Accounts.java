@@ -182,7 +182,7 @@ public final class Accounts {
     c.interactionManager = null;
     c.world = null;
     c.inGameHud.clear();
-    Controls.clear(current);
+    Controls.clear(current,"ディメンション変更");
     current.position = false;
   }
 
@@ -386,7 +386,7 @@ public final class Accounts {
     if (c.player != null && c.player.currentScreenHandler != c.player.playerScreenHandler)
       c.player.closeHandledScreen();
     if (c.interactionManager != null) c.interactionManager.cancelBlockBreaking();
-    Controls.clear(next);
+    Controls.clear(next,"手動操作へ切り替え");
     KeyBinding.unpressAll();
     Y.releaseFlight();
     active.save();
@@ -410,7 +410,8 @@ public final class Accounts {
   }
 
   static void release(Slot slot) {
-    Controls.clear(slot);
+    Controls.clear(slot,slot.failure==null?"サブ切断":"内部エラー");
+    if (Combat.chosen==slot) Combat.chosen=null;
     slot.canceled = true;
     if (slot.connection.getPacketListener() != null)
       retired.add(slot.connection.getPacketListener());
@@ -616,7 +617,7 @@ public final class Accounts {
   }
 
   static void job(Slot s, String command) {
-    if (!command.strip().equalsIgnoreCase("status")) Controls.clear(s);
+    if (!command.strip().equalsIgnoreCase("status")) Controls.clear(s,"Baritone へ切り替え");
     String result = s.ready() ? scope(s, () -> Jobs.execute(command)) : "接続待ち";
     Alt.report(s.user + "  " + result);
   }
@@ -626,7 +627,7 @@ public final class Accounts {
     if (root == null) return;
     back();
     for (Slot slot : slots.values()) {
-      Controls.clear(slot);
+      Controls.clear(slot,"Standard へ切り替え");
       if (slot == root || !slot.ready()) continue;
       scope(
           slot,

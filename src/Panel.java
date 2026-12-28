@@ -16,10 +16,10 @@ public class Panel extends Screen {
   long end, frame = start;
   double theme = dark ? 1 : 0, alpha;
   final String[] pages = {
-    "Modules", "Appearance", "Settings", "Keybinds", "Alt Tool", "About", "Baritone", "Configs", "Addons"
+    "Modules", "Appearance", "Settings", "Keybinds", "Alt Tool", "About", "Baritone", "Configs", "Addons", "Combat"
   };
   final String[] headings = {
-    "モジュール", "外観", "設定", "キー割り当て", "Alt Tool", "情報", "Baritone", "Configs", "Addons"
+    "モジュール", "外観", "設定", "キー割り当て", "Alt Tool", "情報", "Baritone", "Configs", "Addons", "Combat"
   };
   final String[] categories = {"すべて", "戦闘", "移動", "描画", "その他"};
   String details = "";
@@ -57,9 +57,12 @@ public class Panel extends Screen {
     field = new TextFieldWidget(textRenderer, 0, 0, 260, 12, Text.empty());
     field.setDrawsBackground(false);
     field.setMaxLength(500);
+    editingSub="";
     field.setChangedListener(
         s -> {
-          if (page != 4) {
+          if (page==9) {
+            if (!editingSub.isEmpty()) Combat.drafts.put(editingSub,s);
+          } else if (page != 4) {
             scroll = 0;
             shown = 0;
           }
@@ -72,6 +75,7 @@ public class Panel extends Screen {
               case 6 -> navigate ? "X Y Z  例  120 64 -30" : "ブロック名・ID で検索";
               case 7 -> "設定の名前";
               case 8 -> "名前・Mod ID で検索";
+              case 9 -> "対戦相手のユーザー名";
               default -> "モジュールを検索…";
             }));
   }
@@ -203,6 +207,7 @@ public class Panel extends Screen {
             case 6 -> navigate ? "X Y Z  例  120 64 -30" : "ブロック名・ID で検索";
             case 7 -> "設定の名前";
               case 8 -> "名前・Mod ID で検索";
+              case 9 -> "対戦相手のユーザー名";
             default -> "モジュールを検索…";
           },
           x + 10,
@@ -322,6 +327,11 @@ public class Panel extends Screen {
       }
       case 7 -> {
         path(1, 3, 6, 3, 8, 5, 15, 5, 15, 14, 1, 14, 1, 3);
+      }
+      case 9 -> {
+        path(1,1,4,2,13,11,11,13,2,4,1,1);
+        path(9,14,14,9); path(12,12,15,15);
+        path(10,5,13,2,15,1,14,4,11,7); path(6,10,1,15); path(2,9,7,14);
       }
       case 8 -> {
         path(1,4,8,1,15,4,8,7,1,4);
@@ -475,14 +485,14 @@ public class Panel extends Screen {
     com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1, 1, 1, 1);
     com.mojang.blaze3d.systems.RenderSystem.disableBlend();
     title("Yuru Client", 50, 27, 1.24f);
-    if (!dark && (page == 4 || page == 6)) {
+    if (!dark && (page == 4 || page == 6 || page == 9)) {
       page = 0;
       listen = scroll = 0;
       input();
     }
     int row = 0;
-    for (int i : new int[] {0, 1, 2, 3, 7, 8, 4, 6, 5}) {
-      if ((i == 4 || i == 6) && !dark) continue;
+    for (int i : new int[] {0, 1, 2, 3, 7, 8, 4, 6, 9, 5}) {
+      if ((i == 4 || i == 6 || i == 9) && !dark) continue;
       int y = 70 + row++ * 31, id = i;
       if (page == i || over(9, y, 114, 27)) round(9, y, 114, 27, 5, page == i ? raised : card);
       symbol(18, y + 5, i);
@@ -495,6 +505,7 @@ public class Panel extends Screen {
           () -> {
             if (id == 8) { openExtensions(); return; }
             page = id;
+            if (id==9) detailMode(false);
             shown = 0;
             altView = 0;
             removeName = "";
@@ -513,7 +524,7 @@ public class Panel extends Screen {
         () -> {
           switchMode();
           detailMode(false);
-          if (!dark && (page == 4 || page == 6)) {
+          if (!dark && (page == 4 || page == 6 || page == 9)) {
             page = 0;
             listen = 0;
             input();
@@ -533,7 +544,8 @@ public class Panel extends Screen {
               "バージョンと実行環境、よく使うコマンドを確認できます",
               "キャラとブロックを選んで採掘開始。複数人を選べます",
               "モジュールの設定を JSON で保存・共有します",
-              "アドオンを選んで機能を使ったり、サブを操作したりできます"
+              "アドオンを選んで機能を使ったり、サブを操作したりできます",
+              "サブごとに対戦相手を指定したり、反撃を設定したりできます"
             }
             [page],
         headingX,
@@ -844,7 +856,7 @@ public class Panel extends Screen {
   void other() {
     int total = Math.min(W - 164, 810);
     left = 147 + (W - 164 - total) / 2;
-    rw = page == 8 ? total - Math.round(total * .345f) - 10 : Math.round(total * .435f);
+    rw = (page == 8 || page == 9) ? total - Math.round(total * .345f) - 10 : Math.round(total * .435f);
     lw = total - rw - 10;
     right = left + lw + 10;
     limit = 0;
@@ -857,6 +869,7 @@ public class Panel extends Screen {
       case 6 -> mining();
       case 7 -> configs();
       case 8 -> addons();
+      case 9 -> combat();
     }
     if (System.nanoTime() < until) {
       int w = Ui.width(notice, 8.6f, false) + 32, x = left + (total - w) / 2;
@@ -1341,6 +1354,105 @@ public class Panel extends Screen {
       round(r,y,b,height,5,ink);
       for (int j=0;j<lines.size();j++) text(lines.get(j),r+10,y+9+j*13,bg);
     }
+  }
+
+  boolean combatStats, showLast;
+  String editingSub="";
+
+  void combat() {
+    int x=left+13,w=lw-26,r=right+14,b=rw-28;
+    var online=Combat.subs();
+    panel(left,73,lw,H-92,"参加中  /  "+online.size());
+    action("Stop All",x+w-68,80,68,false,Combat::stopAll);
+    int rows=(H-161)/39;
+    listStart(x,115,w,rows,39,online.size());
+    for(int i=(int)shown;i<Math.min(online.size(),(int)shown+rows+1);i++){
+      var sub=online.get(i);
+      int y=115+(int)Math.round((i-shown)*39);
+      boolean sel=Combat.chosen==sub;
+      round(x,y,w-6,35,5,sel?accent:over(x,y,w-6,35)?muted:edge);
+      round(x+1,y+1,w-8,33,4,sel?mix(card,accent,.2):mix(card,raised,.42));
+      title(fit(sub.user,(int)((w-78)*.8)),x+8,y+5,1);
+      text("HP "+Math.round(sub.player.getHealth()),x+w-55,y+6,ink);
+      text(sub==Accounts.active?"手動操作中":Combat.state(sub),x+8,y+20,sel?ink:muted);
+      hit(x,y,w-6,35,()->{
+        Combat.chosen=sub;
+        editingSub="";
+        showLast=false;
+        detailMode(false);
+      });
+    }
+    unclip();
+    text(fit(Combat.last,w),x,H-40,muted);
+    var s=Combat.chosen;
+    if(!Addons.ready(s)){
+      panel(right,73,rw,H-92,"Combat");
+      text(online.isEmpty()?"Alt Tool でサブを参加させてください":"左の一覧からサブを選択",r,126,muted);
+      if(online.isEmpty()) action("Alt Tool",r,152,105,true,()->{
+        page=4; altView=scroll=0; shown=0; input();
+      });
+      return;
+    }
+    String u=s.user;
+    if(!u.equals(editingSub)){
+      input();
+      field.setMaxLength(16);
+      editingSub=u;
+      field.setText(Combat.drafts.getOrDefault(u,""));
+    }
+    var f=Combat.live.get(s);
+    var mode=f!=null?f.mode:Combat.mode(u);
+    panel(right,73,rw,H-92,u);
+    pill(Combat.state(s),r+b-188,83,102);
+    action(f==null?"Start":"Stop",r+b-78,80,78,true,()->{
+      if(f!=null) Combat.stop(s);
+      else Combat.start(s,mode,Combat.drafts.getOrDefault(u,""));
+      note(fit(Combat.last,b));
+    });
+    int col=(b-10)/3;
+    for(var m:Combat.Mode.values()){
+      button(m.name(),r+(col+5)*m.ordinal(),115,col,m==mode,()->{
+        if(f!=null){note("停止してからモードを変更");return;}
+        put("duelMode."+u,m.name());
+        save();
+      });
+    }
+    if(f==null && mode==Combat.Mode.Target) drawField(r,147,b);
+    else {
+      String who=f!=null?f.target:mode==Combat.Mode.Counter?"プレイヤーからの攻撃を待つ":
+          mc().player==null?"未参加":mc().player.getGameProfile().getName();
+      text("対戦相手   /   "+who,r,154,ink);
+    }
+    button("Settings",r,179,b/2-3,!combatStats,()->{combatStats=false;detailMode(false);});
+    button("Statistics",r+b/2+3,179,b/2-3,combatStats,()->{combatStats=true;detailMode(false);});
+    if(combatStats){
+      text(Combat.totals(u),r,218,ink);
+      var prev=Combat.recent.get(u);
+      if(f!=null && prev!=null) action(showLast?"現在へ":"直近へ",r+b-68,210,68,false,()->showLast=!showLast);
+      var stats=f!=null && (!showLast || prev==null)?f:prev;
+      int y=247;
+      if(stats==null) text("まだ試合記録がありません",r,y,muted);
+      else for(String line:stats.stats()){
+        text(fit(line,b),r,y,ink);
+        y+=21;
+      }
+      return;
+    }
+    int top=214, pitch=38;
+    detailList(r,top,b,Combat.options.length,pitch);
+    for(int i=(int)detailShown;i<Combat.options.length;i++){
+      int y=top+(int)Math.round((i-detailShown)*pitch);
+      if(y>=clipBottom) break;
+      int index=i;
+      String k=Combat.key(u,i);
+      if(i<6){
+        round(r,y,b-7,33,5,mix(card,raised,.4));
+        text(Combat.options[i],r+10,y+12,ink);
+        boolean enabled=Combat.value(u,i)>=.5;
+        toggle(k,r+b-46,y+9,enabled,()->{put("v."+k,enabled?0:1);save();});
+      } else slider(k,Combat.options[index],r,y+1,b-9,Combat.min[i],Combat.max[i],Combat.def[i]);
+    }
+    unclip();
   }
 
   void accounts() {
@@ -1916,7 +2028,7 @@ public class Panel extends Screen {
     panel(right, 73, rw, H - 92, "共有と読み込み");
     action("現在の JSON をコピー", r, 111, b, false, () -> copy(Profiles.json()));
     action("コピーした JSON を確認", r, 141, b, false, () -> preview(null));
-    text("アカウント・キー割り当ては含みません", r, 176, muted);
+    text("Combat 設定にはサブ名が含まれます", r, 176, muted);
     box(r, 198, b, 1, edge);
     if (preview != null) {
       title(fit(configName, b - 12), r, 211, 1);
@@ -1985,14 +2097,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.6.5", right + rw - 92, 94, 74);
+    pill("v0.6.6", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.6.5 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.6.6 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {
@@ -2064,7 +2176,7 @@ public class Panel extends Screen {
   }
 
   public boolean mouseScrolled(double x, double y, double dx, double dy) {
-    if (page == 8 && x / scale >= right) {
+    if ((page == 8 || page == 9) && x / scale >= right) {
       detailScroll = Math.max(0, Math.min(detailLimit, detailScroll - (int)Math.signum(dy)));
       return true;
     }

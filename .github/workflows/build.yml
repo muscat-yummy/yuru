@@ -23,7 +23,10 @@ jobs:
       - name: Build and remap the client
         run: python build.py
       - name: Check packaged classes, resources and Baritone
-        run: python ci/verify.py
+        run: |
+          python ci/verify.py
+          javac --release 17 -d build/check src/Footwork.java ci/CombatCheck.java
+          java -ea -cp build/check yuru.CombatCheck
       - uses: actions/upload-artifact@v4
         with:
           name: Yuru-Client-Fabric-1.20.4
@@ -31,3 +34,38 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.event.before == '2eb59c777b7e37907d3f7c496826db34561fc772'
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Yuru-Client-Fabric-1.20.4
+      - name: Verify Combat classes and public API, then publish
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jar=Yuru-0.6.6-1.20.4.jar
+          old=Yuru-0.6.5-1.20.4.jar
+          sha256sum "$jar" | cmp - checksums.txt
+          gh release download v0.6.5 -p "$old"
+          for file in "$old" "$jar"; do
+            jar tf "$file" | grep '^yuru/api/.*.class$' | sort | sed 's/.class$//;s|/|.|g' | xargs javap -public -s -classpath "$file" > "$file.api"
+          done
+          diff -u "$old.api" "$jar.api"
+          unzip -t "$jar" yuru/Fight.class yuru/Combat.class yuru/mix/CombatDamage.class
+          gh release create v0.6.6 "$jar" checksums.txt --target "$GITHUB_SHA" --title "Yuru Client 0.6.6" --notes 'Fabric 1.20.4
+
+          Advanced → Combat に Duel、Target、Counter とサブごとの戦績・設定を追加。チャットは *pvp でヘルプを表示。
+
+          旧 Panda Duel の jar は mods から外してください。Combat 設定を共有するとサブのゲーム内名も含まれます。
+
+          [使い方](https://github.com/muscat-yummy/yuru/blob/main/docs/guide.md#combat)' --latest
+          gh release download v0.6.6 -p "$jar" -D verify
+          cmp "$jar" "verify/$jar"

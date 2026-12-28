@@ -31,10 +31,12 @@ final class Profiles {
         else limits.put("v." + item.key(), new double[] {item.min(), item.max()});
   }
 
+  static boolean combatMode(String k) { return k.matches("duelMode\\.[A-Za-z0-9_]{1,16}"); }
+
   static Map<String, String> snapshot() {
     var out = new TreeMap<String, String>();
     for (String k : cfg.stringPropertyNames())
-      if (flags.contains(k) || limits.containsKey(k)) out.put(k, cfg.getProperty(k));
+      if (flags.contains(k) || limits.containsKey(k) || Combat.setting(k)>=0 || combatMode(k)) out.put(k, cfg.getProperty(k));
     return out;
   }
 
@@ -53,10 +55,13 @@ final class Profiles {
     var out = new TreeMap<String, String>();
     for (var e : o.getAsJsonObject("settings").entrySet()) {
       String k = e.getKey(), v = e.getValue().getAsJsonPrimitive().getAsString();
-      if (flags.contains(k)) {
+      if (combatMode(k)) {
+        Combat.Mode.valueOf(v);
+      } else if (flags.contains(k)) {
         if (!v.equals("true") && !v.equals("false")) throw new IllegalArgumentException();
       } else {
-        var bounds = limits.get(k);
+        int i=Combat.setting(k);
+        var bounds = i<0?limits.get(k):new double[]{Combat.min[i],Combat.max[i]};
         double x = Double.parseDouble(v);
         if (bounds == null || !Double.isFinite(x) || x < bounds[0] || x > bounds[1])
           throw new IllegalArgumentException();
@@ -75,6 +80,7 @@ final class Profiles {
     undo = snapshot();
     flags.forEach(cfg::remove);
     limits.keySet().forEach(cfg::remove);
+    cfg.stringPropertyNames().stream().filter(k->Combat.setting(k)>=0 || combatMode(k)).forEach(cfg::remove);
     cfg.putAll(values);
     save();
   }
