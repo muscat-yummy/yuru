@@ -49,3 +49,27 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.event.before == '530347193c44408fb1b3788ffb5041f7c00b7375'
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Yuru-Client-Fabric-1.20.4
+      - name: Publish and verify client
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jar=Yuru-0.6.9-1.20.4.jar
+          sha256sum "$jar" | cmp - checksums.txt
+          gh release create v0.6.9 "$jar" checksums.txt --target "$GITHUB_SHA" --title "Yuru Client 0.6.9" --notes 'Fabric 1.20.4
+
+          検索欄、ブロック名、分散採掘のフォントを統一。' --latest
+          gh release download v0.6.9 -p "$jar" -D verify
+          cmp "$jar" "verify/$jar"

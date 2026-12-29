@@ -53,7 +53,22 @@ public class Panel extends Screen {
     input();
   }
 
+  int fieldShift;
+
+  int fieldIndex(double pixel) {
+    String s = field.getText();
+    for (int i = 0; i < s.length();) {
+      int cp = s.codePointAt(i);
+      float width = Ui.advance(cp, 8.6f, false);
+      if (pixel < width / 2) return i;
+      pixel -= width;
+      i += Character.charCount(cp);
+    }
+    return s.length();
+  }
+
   void input() {
+    fieldShift = 0;
     field = new TextFieldWidget(textRenderer, 0, 0, 260, 12, Text.empty());
     field.setDrawsBackground(false);
     field.setMaxLength(500);
@@ -213,7 +228,25 @@ public class Panel extends Screen {
           x + 10,
           y + 8,
           muted);
-    } else if (alpha > .5) field.render(g, mx, my, 0);
+    } else {
+      String value = field.getText();
+      int cursor = Ui.width(value.substring(0, field.getCursor()), 8.6f, false);
+      int room = Math.max(1, w - 21);
+      fieldShift = Math.max(0, Math.min(fieldShift, Ui.width(value, 8.6f, false) - room));
+      fieldShift = Math.max(cursor - room, Math.min(cursor, fieldShift));
+      int origin = x + 10 - fieldShift;
+      clip(x + 9, y + 2, w - 18, 20);
+      if (field.isFocused()) {
+        int anchor = ((yuru.mix.FieldAccess) field).yuruSelectionEnd();
+        int endPx = Ui.width(value.substring(0, anchor), 8.6f, false);
+        if (cursor != endPx)
+          box(origin + Math.min(cursor, endPx), y + 5, Math.abs(cursor - endPx), 14, accent);
+        else if ((System.nanoTime() / 500000000L & 1) == 0)
+          box(origin + cursor, y + 6, 1, 12, ink);
+      }
+      text(value, origin, y + 8, ink);
+      unclip();
+    }
     hit(
         x,
         y,
@@ -221,7 +254,8 @@ public class Panel extends Screen {
         24,
         () -> {
           field.setFocused(true);
-          field.mouseClicked(mx, my, 0);
+          field.setCursor(fieldIndex(mx - x - 10 + fieldShift), Screen.hasShiftDown());
+          drag = z -> field.setCursor(fieldIndex(z - x - 10 + fieldShift), true);
         });
   }
 
@@ -2106,14 +2140,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.6.8", right + rw - 92, 94, 74);
+    pill("v0.6.9", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.6.8 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.6.9 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {

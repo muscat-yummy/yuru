@@ -15,7 +15,12 @@ with zipfile.ZipFile(archive) as z:
     assert not any(path.startswith(('net/minecraft/', 'com/mojang/', 'trial/', 'check/')) for path in z.namelist())
     for path in (meta['icon'], 'assets/yuru/ui.png', 'assets/yuru/word.png'):
         assert z.read(path).startswith(b'\x89PNG\r\n\x1a\n')
-    assert len(z.read('assets/yuru/ui.txt')) > 0
+    from collections import Counter
+    rows = z.read('assets/yuru/ui.txt').decode().splitlines()
+    counts = Counter(int(row.split()[0]) for row in rows[1:])
+    required = set(range(32, 127)) | {ord(c) for c in Path('art/characters.txt').read_text() if ord(c) >= 160}
+    assert all(counts[c] == 2 for c in required)
+    assert struct.unpack('>II', z.read('assets/yuru/ui.png')[16:24]) == (2048, int(rows[0]))
     for name in meta['mixins']:
         mixins = json.loads(z.read(name))
         for entry in mixins['client']:

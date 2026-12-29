@@ -19,6 +19,8 @@ public class MakeAtlas {
       for (Path file : paths.toList())
         for (char c : Files.readString(file).toCharArray()) if (c >= 160) chars.add(c);
     }
+    for (char c : Files.readString(Path.of("art/characters.txt")).toCharArray())
+      if (c >= 160) chars.add(c);
     var base = Path.of("res/assets/yuru");
     var atlas =
         new BufferedImage(2048, ((chars.size() * 2 + 31) / 32) * 64, BufferedImage.TYPE_INT_ARGB);

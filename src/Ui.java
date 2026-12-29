@@ -63,24 +63,46 @@ final class Ui {
     }
   }
 
+  static float advance(int cp, float em, boolean bold) {
+    Glyph glyph = cp <= 65535 ? font.get(cp + (bold ? 65536 : 0)) : null;
+    if (atlas != null && glyph != null) return glyph.advance * em / 24f;
+    return Y.mc().textRenderer.getWidth(Character.toString(cp)) * em / 8.6f;
+  }
+
   static int width(String text, float em, boolean bold) {
     float w = 0;
-    for (int i = 0; i < text.length(); i++) {
-      Glyph glyph = font.get((int) text.charAt(i) + (bold ? 65536 : 0));
-      if (glyph == null) return Y.mc().textRenderer.getWidth(text);
-      w += glyph.advance;
+    for (int i = 0; i < text.length();) {
+      int cp = text.codePointAt(i);
+      w += advance(cp, em, bold);
+      i += Character.charCount(cp);
     }
-    return Math.round(w * em / 24);
+    return Math.round(w);
   }
 
   static void draw(DrawContext d, String s, float x, float y, int color, float em, boolean bold) {
     if (s == null || s.isBlank()) return;
-    int offset = bold ? 65536 : 0;
-    for (int i = 0; i < s.length(); i++)
-      if (atlas == null || !font.containsKey(offset + (int) s.charAt(i))) {
-        d.drawText(Y.mc().textRenderer, s, (int) x, (int) y, color, false);
-        return;
+    int offset = bold ? 65536 : 0, start = 0;
+    for (int i = 0; i < s.length();) {
+      int cp = s.codePointAt(i);
+      if (atlas != null && cp <= 65535 && font.containsKey(offset + cp)) {
+        i++;
+        continue;
       }
+      if (i > start) x = batch(d, s.substring(start, i), x, y, color, em, offset);
+      var m = d.getMatrices();
+      m.push();
+      m.translate(x, y, 0);
+      m.scale(em / 8.6f, em / 8.6f, 1);
+      d.drawText(Y.mc().textRenderer, Character.toString(cp), 0, 0, color, false);
+      m.pop();
+      x += advance(cp, em, bold);
+      i += Character.charCount(cp);
+      start = i;
+    }
+    if (start < s.length()) batch(d, s.substring(start), x, y, color, em, offset);
+  }
+
+  static float batch(DrawContext d, String s, float x, float y, int color, float em, int offset) {
     float k = em / 24f;
     var matrix = d.getMatrices().peek().getPositionMatrix();
     float top = y - 3 * k, bottom = top + 32 * k;
@@ -106,5 +128,6 @@ final class Ui {
     }
     BufferRenderer.drawWithGlobalProgram(b.end());
     RenderSystem.disableBlend();
+    return x;
   }
 }
