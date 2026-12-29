@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/muscat-yummy/yuru/releases/download/v0.6.6/Yuru-0.6.6-1.20.4.jar"><strong>Download v0.6.6 (.jar)</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/muscat-yummy/yuru/releases/download/v0.6.7/Yuru-0.6.7-1.20.4.jar"><strong>Download v0.6.7 (.jar)</strong></a> &nbsp;·&nbsp;
   <a href="https://github.com/muscat-yummy/yuru/releases">Releases</a> &nbsp;·&nbsp;
   <a href="docs/guide.md">使い方</a> &nbsp;·&nbsp;
   <a href="https://github.com/muscat-yummy/yuru/issues">Issues</a>
@@ -36,7 +36,7 @@ Java 17 以上が必要です。Fabric API は不要です。Baritone は同梱�
 - **Keybinds** では、たとえば `*toggle Zoom,Fullbright` を登録すると、ひとつのキーで両方を切り替えられます。
 - **Configs** で設定に名前を付けて JSON で共有できます。受け取ったファイルは Configs にドロップして内容を確認できます。
 - **Alt Tool** で Microsoft にログインするかオフライン名を保存し、「参加」を押すと同じワールドに接続します。「操作」で切り替え、<kbd>F8</kbd> でTab順に巡回します。逆順は Shift＋F8 です。
-- **Baritone** で作業するキャラとブロックを選び、複数人に同時に採掘を頼めます。
+- **Baritone** で作業するキャラとブロックを選び、複数人に同時に採掘を頼めます。「分散採掘」をオンにすると、近くの鉱脈をキャラごとに分担します。
 - チャットで `*` を入力するとコマンド候補が開きます。<kbd>↑</kbd> <kbd>↓</kbd> で選んで <kbd>Tab</kbd> で補完します。
 
 [モジュールとコマンドのガイド](docs/guide.md) · [Alt Tool の使い方](docs/guide.md#alt-tool)

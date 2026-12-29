@@ -43,28 +43,3 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
-
-  publish:
-    if: github.event_name == 'push' && github.event.before == '8cacbb65ff49f8ab0609b1157b2aea57fc6e56c6'
-    needs: build
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Yuru-Client-Fabric-1.20.4
-      - name: Publish and verify client
-        env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          jar=Yuru-0.6.7-1.20.4.jar
-          sha256sum "$jar" | cmp - checksums.txt
-          unzip -t "$jar" yuru/VeinBook.class yuru/Mining.class yuru/mix/MineHooks.class
-          gh release create v0.6.7 "$jar" checksums.txt --target "$GITHUB_SHA" --title "Yuru Client 0.6.7" --notes 'Fabric 1.20.4
-
-          Baritone に分散採掘を追加。複数キャラが同じ鉱脈へ向かうのを抑えます。空き候補がない間は「鉱脈待ち」と表示します。初期状態でオン。' --latest
-          gh release download v0.6.7 -p "$jar" -D verify
-          cmp "$jar" "verify/$jar"
