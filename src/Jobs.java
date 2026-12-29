@@ -21,7 +21,7 @@ final class Jobs {
     try {
       IBaritone b = BaritoneAPI.getProvider().getPrimaryBaritone();
       if (paused) return "一時停止";
-      if (b.getMineProcess().isActive()) return "採掘中";
+      if (b.getMineProcess().isActive()) return Mining.waiting() ? "鉱脈待ち" : "採掘中";
       if (b.getFollowProcess().isActive()) return "追跡中";
       if (b.getBuilderProcess().isActive()) return "建築中";
       if (b.getPathingBehavior().isPathing()) return "移動中";
@@ -48,12 +48,14 @@ final class Jobs {
       if (key.equals("stop") || key.equals("cancel")) {
         if (paused) manager.execute("resume");
         paused = false;
+        Mining.release(Accounts.current);
         b.getPathingBehavior().cancelEverything();
         return "停止を要求";
       }
       if (key.equals("mine") && cmd.indexOf(' ') == -1) return "mine の後に鉱石名を指定";
       if (manager.getCommand(key) == null) return "不明なコマンド " + key;
       if (!manager.execute(cmd)) return "受付失敗 " + key;
+      if (key.equals("pause") || key.equals("mine")) Mining.release(Accounts.current);
       if (key.equals("pause")) paused = true;
       if (key.equals("resume")) paused = false;
       return "受付 " + key + " / " + state();

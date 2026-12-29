@@ -187,6 +187,7 @@ public final class Accounts {
   }
 
   public static void backgroundWorld(ClientWorld next) {
+    Mining.release(current);
     worldEvent(next, EventState.PRE);
     mc().world = next;
     current.position = false;
@@ -410,6 +411,7 @@ public final class Accounts {
   }
 
   static void release(Slot slot) {
+    Mining.release(slot);
     Controls.clear(slot,slot.failure==null?"サブ切断":"内部エラー");
     if (Combat.chosen==slot) Combat.chosen=null;
     slot.canceled = true;
@@ -440,6 +442,7 @@ public final class Accounts {
   public static void shutdown() {
     if (root == null || closing || Thread.currentThread() != owner) return;
     closing = true;
+    Mining.reset();
     try {
       if (active != root) {
         active.save();
@@ -463,6 +466,7 @@ public final class Accounts {
   static void tick() {
     if (root == null) return;
     active.save();
+    Mining.sweep();
     if (!root.connection.isOpen() || root.failure != null) {
       boolean original = active == root;
       var link = root.connection;

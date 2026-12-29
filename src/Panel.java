@@ -1771,7 +1771,16 @@ public class Panel extends Screen {
             save();
           });
     }
-    if (!navigate) action("選んだキャラで採掘開始", x, y + 21, w, true, () -> task(mineCommand()));
+    if (!navigate) {
+      action("選んだキャラで採掘開始", x, y + 21, w - 101, true, () -> task(mineCommand()));
+      text("分散採掘", x + w - 86, y + 29, ink);
+      toggle("distributedMine", x + w - 29, y + 25, Mining.enabled(), () -> {
+        flip("baritone.sharedTargets");
+        Mining.reset();
+        save();
+        note(Mining.enabled() ? "鉱脈ごとに担当を分けます" : "採掘先の制限を解除しました");
+      });
+    }
     else
       action(
           "ブロック選択に戻る",
@@ -2097,14 +2106,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.6.6", right + rw - 92, 94, 74);
+    pill("v0.6.7", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.6.6 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.6.7 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {

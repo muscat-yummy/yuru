@@ -27,7 +27,7 @@
     "IdleRenderer",
     "IdleSounds",
     "AgentProvider",
-    "AgentWorld"
+    "AgentWorld","MineHooks"
   ],
   "injectors": {
     "defaultRequire": 1
