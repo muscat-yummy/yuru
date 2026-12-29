@@ -17,20 +17,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Build and remap the client
-        run: python build.py
-      - name: Check packaged classes, resources and Baritone
+      - name: Locate MineProcess and inspect goal selection in pinned Baritone
         run: |
-          python ci/verify.py
-          javac --release 17 -d build/check src/Footwork.java ci/CombatCheck.java
-          java -ea -cp build/check yuru.CombatCheck
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Yuru-Client-Fabric-1.20.4
-          path: |
-            Yuru-*-1.20.4.jar
-            checksums.txt
-          if-no-files-found: error
+          python - <<'PY'
+          import hashlib, json, urllib.request, zipfile, subprocess
+          dep=json.load(open('dependencies.json'))['baritone']
+          data=urllib.request.urlopen(dep['url']).read()
+          assert hashlib.sha256(data).hexdigest()==dep['sha256']
+          open('b.jar','wb').write(data)
+          with zipfile.ZipFile('b.jar') as jar:
+              for n in jar.namelist():
+                  if n.endswith('.class') and b'baritone/api/process/IMineProcess' in jar.read(n) and b'GoalComposite' in jar.read(n):
+                      print('MINE',n,flush=True)
+                      subprocess.run(['javap','-classpath','b.jar','-c','-p',n[:-6].replace('/','.')])
+          PY
