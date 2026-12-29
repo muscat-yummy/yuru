@@ -25,8 +25,13 @@ jobs:
       - name: Check packaged classes, resources and Baritone
         run: |
           python ci/verify.py
-          javac --release 17 -d build/check src/DigWatch.java ci/DigCheck.java
-          java -ea -cp build/check yuru.DigCheck
+          javac --release 17 -d build/check src/Plots.java ci/PlotsCheck.java
+          java -ea -cp build/check yuru.PlotsCheck
+          python - <<'PY'
+          import glob,zipfile
+          with zipfile.ZipFile(glob.glob("Yuru-*.jar")[0]) as z:
+              assert not any(x.endswith(('/Excavation.class','/DigGuard.class','/DigTargets.class','/DigWatch.class')) for x in z.namelist())
+          PY
           javac --release 17 -d build/check src/Footwork.java ci/CombatCheck.java
           java -ea -cp build/check yuru.CombatCheck
           javac --release 17 -d build/check src/VeinBook.java ci/VeinCheck.java
@@ -51,3 +56,24 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.event.before == 'ff17eadc1dfef3057cb6b19fee98f29b72f91dfa'
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Yuru-Client-Fabric-1.20.4
+      - env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jar=Yuru-0.7.2-1.20.4.jar
+          sha256sum "$jar" | cmp - checksums.txt
+          gh release create v0.7.2 "$jar" checksums.txt --target "$GITHUB_SHA" --title "Yuru Client 0.7.2" --notes 'Fabric 1.20.4。0.7.1 の緑枠と独自の採掘制御を撤去。範囲採掘を Baritone 標準の処理に戻し、掘れるブロックの量に応じて開始時に分担します。' --latest
+          gh release download v0.7.2 -p "$jar" -D verify
+          cmp "$jar" "verify/$jar"

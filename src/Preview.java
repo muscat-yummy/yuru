@@ -25,7 +25,6 @@ final class Preview {
     m.pop();
   }
   static void draw(DrawContext d) {
-    DigTargets.draw(d);
     var p=Worksite.preview;
     if(p==null || Worksite.world!=mc().world || !dark) return;
     var v=Vec3d.of(p.min());

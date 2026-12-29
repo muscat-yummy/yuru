@@ -18,12 +18,6 @@ import yuru.Mining;
 @Pseudo
 @Mixin(targets="baritone.ej",remap=false)
 abstract class MineHooks {
-  @Inject(method="onTick",at=@At("HEAD"),cancellable=true,remap=false)
-  private void yuruFinishBlock(boolean failed,boolean safe,CallbackInfoReturnable<PathingCommand> ci) {
-    if(safe && yuru.DigTargets.hold(this))
-      ci.setReturnValue(new PathingCommand(null,PathingCommandType.REQUEST_PAUSE));
-  }
-
   @Redirect(method="onTick", at=@At(value="INVOKE",
       target="Ljava/util/List;stream()Ljava/util/stream/Stream;"), require=3, allow=3, remap=false)
   private Stream<BlockPos> yuruCandidates(List<BlockPos> candidates) {
@@ -42,5 +36,5 @@ abstract class MineHooks {
   }
 
   @Inject(method="onLostControl",at=@At("HEAD"),remap=false)
-  private void yuruRelease(CallbackInfo ci) { yuru.DigTargets.release(this); Mining.lost(this); }
+  private void yuruRelease(CallbackInfo ci) { Mining.lost(this); }
 }
