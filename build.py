@@ -62,10 +62,29 @@ if classes.exists():
     shutil.rmtree(classes)
 classes.mkdir(parents=True)
 exclude = {"client", "inter", "yarn", "ecj", "tiny", "baritone"}
-cp = [auth, bundle, deps / "named.jar"] + [deps / (n + ".jar") for n in lock if n not in exclude]
+# Compile typed schematic calls against Yarn names. Package the untouched Fabric jar.
+api = deps / "baritone-named.jar"
+remap(bundle, api, "yarn", "intermediary", "named", deps / "mid.jar")
+cp = [auth, api, deps / "named.jar"] + [deps / (n + ".jar") for n in lock if n not in exclude]
 java("ecj", "-17", "-proc:none", "-warn:-resource", "-encoding", "UTF-8",
      "-classpath", os.pathsep.join(map(str, cp)), "-d", classes, *sorted(Path("src").glob("*.java")))
+def loot_items(node):
+    if isinstance(node, list):
+        for child in node:
+            yield from loot_items(child)
+    elif isinstance(node, dict):
+        if node.get("type") == "minecraft:item":
+            yield node["name"]
+        for child in node.values():
+            yield from loot_items(child)
+
+prefix = "data/minecraft/loot_tables/blocks/"
+with zipfile.ZipFile(deps / "client.jar") as client:
+    drops = {p[len(prefix):-5]: sorted(set(loot_items(json.loads(client.read(p)))))
+             for p in client.namelist() if p.startswith(prefix) and p.endswith(".json")}
+assert "minecraft:diamond" in drops["diamond_ore"] and "minecraft:oak_log" in drops["oak_log"]
 with zipfile.ZipFile("build/dev.jar", "w") as z:
+    z.writestr("assets/yuru/drops.json", json.dumps(drops), compress_type=zipfile.ZIP_DEFLATED)
     with zipfile.ZipFile(auth) as libs:
         for member in libs.namelist():
             if member.endswith("/") or member == "META-INF/MANIFEST.MF":

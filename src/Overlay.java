@@ -170,6 +170,7 @@ public class Overlay {
     var cam = c.gameRenderer.getCamera();
     eye = cam.getPos();
     Extra.draw(delta);
+    Preview.draw(ctx);
     if (on("Travel HUD"))
       d.drawText(
           c.textRenderer,

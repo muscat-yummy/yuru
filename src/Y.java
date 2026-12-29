@@ -313,6 +313,9 @@ public class Y {
 
   public static void tick() {
     Accounts.tick();
+    Worksite.checkWorld();
+    if(dark && mc().world!=null) Worksite.init();
+    if(!Delivery.jobs.isEmpty()) Delivery.tick();
     Combat.flush();
     var c = mc();
     var p = c.player;

@@ -19,11 +19,12 @@ public class Panel extends Screen {
     "Modules", "Appearance", "Settings", "Keybinds", "Alt Tool", "About", "Baritone", "Configs", "Addons", "Combat"
   };
   final String[] headings = {
-    "モジュール", "外観", "設定", "キー割り当て", "Alt Tool", "情報", "Baritone", "Configs", "Addons", "Combat"
+    "モジュール", "外観", "設定", "キー割り当て", "Alt Tool", "情報", "Baritone", "Configs", "Addons", "対戦"
   };
   final String[] categories = {"すべて", "戦闘", "移動", "描画", "その他"};
   String details = "";
-  int page, category, scroll, limit, listen, pending = -1;
+  static int lastPage, workTab;
+  int page = lastPage, category, scroll, limit, listen, pending = -1;
   int W, H, mx, my, ink, muted, card, raised, bg, accent, edge;
   float scale;
   boolean fav;
@@ -108,6 +109,7 @@ public class Panel extends Screen {
   }
 
   public void removed() {
+    lastPage = page;
     Intro.cancel(this);
     save();
   }
@@ -576,7 +578,7 @@ public class Panel extends Screen {
               "よく使う操作やコマンドをひとつのキーにまとめます",
               "サブを保存して、遊んでいるワールドに参加させます",
               "バージョンと実行環境、よく使うコマンドを確認できます",
-              "キャラとブロックを選んで採掘開始。複数人を選べます",
+              "左で作業するキャラを選択。右で作業内容やルールを設定",
               "モジュールの設定を JSON で保存・共有します",
               "アドオンを選んで機能を使ったり、サブを操作したりできます",
               "サブごとに対戦相手を指定したり、反撃を設定したりできます"
@@ -1397,7 +1399,7 @@ public class Panel extends Screen {
     int x=left+13,w=lw-26,r=right+14,b=rw-28;
     var online=Combat.subs();
     panel(left,73,lw,H-92,"参加中  /  "+online.size());
-    action("Stop All",x+w-68,80,68,false,Combat::stopAll);
+    action("全員停止",x+w-68,80,68,false,Combat::stopAll);
     int rows=(H-161)/39;
     listStart(x,115,w,rows,39,online.size());
     for(int i=(int)shown;i<Math.min(online.size(),(int)shown+rows+1);i++){
@@ -1407,7 +1409,7 @@ public class Panel extends Screen {
       round(x,y,w-6,35,5,sel?accent:over(x,y,w-6,35)?muted:edge);
       round(x+1,y+1,w-8,33,4,sel?mix(card,accent,.2):mix(card,raised,.42));
       title(fit(sub.user,(int)((w-78)*.8)),x+8,y+5,1);
-      text("HP "+Math.round(sub.player.getHealth()),x+w-55,y+6,ink);
+      text("体力 "+Math.round(sub.player.getHealth()),x+w-55,y+6,ink);
       text(sub==Accounts.active?"手動操作中":Combat.state(sub),x+8,y+20,sel?ink:muted);
       hit(x,y,w-6,35,()->{
         Combat.chosen=sub;
@@ -1420,7 +1422,7 @@ public class Panel extends Screen {
     text(fit(Combat.last,w),x,H-40,muted);
     var s=Combat.chosen;
     if(!Addons.ready(s)){
-      panel(right,73,rw,H-92,"Combat");
+      panel(right,73,rw,H-92,"対戦相手");
       text(online.isEmpty()?"Alt Tool でサブを参加させてください":"左の一覧からサブを選択",r,126,muted);
       if(online.isEmpty()) action("Alt Tool",r,152,105,true,()->{
         page=4; altView=scroll=0; shown=0; input();
@@ -1438,14 +1440,14 @@ public class Panel extends Screen {
     var mode=f!=null?f.mode:Combat.mode(u);
     panel(right,73,rw,H-92,u);
     pill(Combat.state(s),r+b-188,83,102);
-    action(f==null?"Start":"Stop",r+b-78,80,78,true,()->{
+    action(f==null?"開始":"停止",r+b-78,80,78,true,()->{
       if(f!=null) Combat.stop(s);
       else Combat.start(s,mode,Combat.drafts.getOrDefault(u,""));
       note(fit(Combat.last,b));
     });
     int col=(b-10)/3;
     for(var m:Combat.Mode.values()){
-      button(m.name(),r+(col+5)*m.ordinal(),115,col,m==mode,()->{
+      button(m.label,r+(col+5)*m.ordinal(),115,col,m==mode,()->{
         if(f!=null){note("停止してからモードを変更");return;}
         put("duelMode."+u,m.name());
         save();
@@ -1457,8 +1459,8 @@ public class Panel extends Screen {
           mc().player==null?"未参加":mc().player.getGameProfile().getName();
       text("対戦相手   /   "+who,r,154,ink);
     }
-    button("Settings",r,179,b/2-3,!combatStats,()->{combatStats=false;detailMode(false);});
-    button("Statistics",r+b/2+3,179,b/2-3,combatStats,()->{combatStats=true;detailMode(false);});
+    button("設定",r,179,b/2-3,!combatStats,()->{combatStats=false;detailMode(false);});
+    button("戦績",r+b/2+3,179,b/2-3,combatStats,()->{combatStats=true;detailMode(false);});
     if(combatStats){
       text(Combat.totals(u),r,218,ink);
       var prev=Combat.recent.get(u);
@@ -1656,16 +1658,132 @@ public class Panel extends Screen {
     note(workers.size() + " 人に指示を送信");
   }
 
-  boolean pairedOres = flag("baritone.pair"), navigate;
-
-  String mineCommand() {
-    String id = block.startsWith("deepslate_") ? block.substring(10) : block;
-    if (pairedOres && id.endsWith("_ore") && Commands.blocks().contains("deepslate_" + id))
-      return "mine " + id + " deepslate_" + id;
-    return "mine " + block;
+  boolean pairedOres=flag("baritone.pair"), navigate=workTab==3, selectedOnly, pickingMaterial;
+  final Set<String> targets=new LinkedHashSet<>(Arrays.asList(cfg.getProperty("baritone.targets",block).split(",")));
+  List<java.io.File> designs=List.of();
+  boolean validatedTargets;
+  long refreshed,confirmDelivery;
+  String deliveryKey="";
+  void persistTargets() {
+    put("baritone.targets",String.join(",",targets));
+    put("baritone.block",block);
+    query=null;
+    save();
+  }
+  Set<String> expanded() {
+    Set<String> result=new LinkedHashSet<>(targets);
+    result.remove("");
+    if(pairedOres) for(String id:targets) {
+      String base=id.startsWith("deepslate_")?id.substring(10):id;
+      if(base.endsWith("_ore") && Commands.blocks().contains("deepslate_"+base)) {
+        result.add(base);result.add("deepslate_"+base);
+      }
+    }
+    return result;
+  }
+  void mineSelected() {
+    String cmd="mine "+String.join(" ",expanded());
+    if(expanded().isEmpty()) note("採掘するブロックを選択");
+    else if(cmd.length()>500) note("指定が長すぎます。種類を減らしてください");
+    else task(cmd);
+  }
+  void tab(int id) {
+    if(id!=workTab) Worksite.preview=null;
+    workTab=id; navigate=id==3; pickingMaterial=selectedOnly=false;
+    query=null; scroll=0; shown=0; input();
+  }
+  void rules(int r,int b) {
+    text("全員共通  /  次の経路計算から反映",r,119,muted);
+    int rows=(H-165)/31;
+    listStart(r,140,b,rows,31,Worksite.labels.length);
+    for(int i=(int)shown;i<Math.min(Worksite.labels.length,(int)shown+rows+1);i++) {
+      int index=i,y=140+(int)Math.round((i-shown)*31);
+      round(r,y,b-6,28,5,mix(card,raised,.46));
+      text(Worksite.labels[i],r+7,y+10,ink);
+      toggle("rule"+i,r+b-42,y+6,Worksite.value(i),()->Worksite.change(index));
+    }
+    unclip();
+  }
+  void position(int r,int b,int y,boolean design) {
+    var pos=design?Worksite.origin:Worksite.a;
+    text((design?"原点   ":"始点   ")+Worksite.xyz(pos),r,y+8,ink);
+    action("照準から指定",r+b-79,y,79,false,()->{
+      if(design) Worksite.origin=Worksite.aim(true); else Worksite.a=Worksite.aim(false);
+      Worksite.preview=null;
+    });
+    if(!design) {
+      text("終点   "+Worksite.xyz(Worksite.b),r,y+37,ink);
+      action("照準から指定",r+b-79,y+29,79,false,()->{Worksite.b=Worksite.aim(false);Worksite.preview=null;});
+    }
+    int width=(b-10)/6;
+    for(int i=0;i<6;i++) {
+      int axis=i/2,delta=i%2==0?-1:1;
+      action("XYZ".substring(axis,axis+1)+(delta<0?"−":"+"),r+i*(width+2),y+(design?29:58),width,false,()->{
+        int x=axis==0?delta:0,dy=axis==1?delta:0,z=axis==2?delta:0;
+        if(design && Worksite.origin!=null) Worksite.origin=Worksite.origin.add(x,dy,z);
+        if(!design) {
+          if(Worksite.a!=null) Worksite.a=Worksite.a.add(x,dy,z);
+          if(Worksite.b!=null) Worksite.b=Worksite.b.add(x,dy,z);
+        }
+        Worksite.preview=null;
+      });
+    }
+  }
+  void construction(int r,int b,boolean design) {
+    if(design) {
+      if(System.nanoTime()>refreshed) { designs=Worksite.files(); refreshed=System.nanoTime()+1500000000L; }
+      action("フォルダを開く",r,113,b/2-2,false,()->{
+        Worksite.folder().mkdirs();
+        net.minecraft.util.Util.getOperatingSystem().open(Worksite.folder());
+      });
+      action("再読込",r+b/2+2,113,b/2-2,false,()->{refreshed=0;scroll=0;shown=0;});
+      int rows=Math.max(2,(H-364)/25);
+      listStart(r,143,b,rows,25,designs.size());
+      if(designs.isEmpty()) text("schematics に設計図を入れてください",r,151,muted);
+      for(int i=(int)shown;i<Math.min(designs.size(),(int)shown+rows+1);i++) {
+        var f=designs.get(i);
+        button(fit(f.getName(),b-19),r,143+(int)((i-shown)*25),b-6,f.getName().equals(Worksite.file),()->{
+          Worksite.load(f);
+          if(Worksite.origin==null) Worksite.origin=Worksite.aim(true);
+        });
+      }
+      unclip();
+      text(fit(Worksite.status.isEmpty()?Worksite.file:Worksite.status,b),r,H-211,ink);
+      position(r,b,H-193,true);
+      text("原点から +X・+Y・+Z に設置。空気は無視",r,H-129,muted);
+    } else {
+      button("範囲を掘る",r,116,b/2-2,!Worksite.fill,()->{Worksite.fill=false;Worksite.preview=null;});
+      button("敷き詰める",r+b/2+2,116,b/2-2,Worksite.fill,()->{Worksite.fill=true;Worksite.preview=null;});
+      text("両端のブロックを順に狙って指定",r,154,muted);
+      position(r,b,175,false);
+      if(Worksite.fill) {
+        String material=net.minecraft.registry.Registries.BLOCK.get(new net.minecraft.util.Identifier(block)).getName().getString();
+        action(fit("材料を選ぶ   /   "+material,b-12),r,266,b,false,()->{pickingMaterial=true;query=null;input();});
+      } else text("枠内をすべて掘ります",r,274,muted);
+    }
+    var plan=Worksite.plan(design,block);
+    boolean ready=plan!=null && mc().world!=null && plan.valid();
+    text(plan==null?"位置を指定してください":ready?"大きさ   "+plan.size():"高さ・境界・範囲サイズを確認",r,H-103,ink);
+    boolean checked=ready && plan.equals(Worksite.preview);
+    action(checked?"位置を再確認":"位置をプレビュー",r,H-79,b/2-2,!checked,()->{
+      if(!ready){note("位置と大きさを確認してください");return;}
+      Worksite.preview=plan;close();
+    });
+    action(checked?(design?"建築開始":Worksite.fill?"設置開始":"採掘開始"):"確認後に開始",r+b/2+2,H-79,b/2-2,checked,()->{
+      if(!checked){note("先にプレビューで位置を確認");return;}
+      note(Worksite.start(plan,workers));
+    });
+    if(checked) hitCancel(r,b);
+    else text("確認後にメニューを開き直して開始",r,H-42,muted);
+  }
+  void hitCancel(int r,int b) {
+    action("プレビューを消す",r,H-50,b,false,()->Worksite.preview=null);
   }
 
   void mining() {
+    targets.remove("");
+    if(!validatedTargets){targets.retainAll(Commands.blocks());validatedTargets=true;}
+    Worksite.init();
     int x = left + 15, w = lw - 30, r = right + 15, b = rw - 30;
     panel(left, 73, lw, H - 92, "作業するキャラ");
     List<String> names = new ArrayList<>();
@@ -1786,65 +1904,40 @@ public class Panel extends Screen {
         });
     action("農作業", x + extra + 5, y + 80, extra, false, () -> task("farm"));
     action("探索", x + 2 * extra + 10, y + 80, extra, false, () -> task("explore"));
-    var item =
-        net.minecraft.registry.Registries.BLOCK.get(new net.minecraft.util.Identifier(block));
-    text(
-        fit(workers.size() + " 人  /  " + (navigate ? "移動" : item.getName().getString()), w - 121),
-        x,
-        y,
-        ink);
-    if (!navigate) {
-      text("深層鉱石も含む", x + w - 110, y, muted);
-      toggle(
-          "pair",
-          x + w - 29,
-          y - 3,
-          pairedOres,
-          () -> {
-            put("baritone.pair", pairedOres = !pairedOres);
-            save();
-          });
+    if(workTab==1 || workTab==2) {
+      text(workers.size()+" 人   /   "+(workTab==1?"範囲作業":"設計図の建築"),x,y,ink);
+      text("右で位置を確認してから開始",x,y+28,muted);
+    } else {
+    text(workers.size()+" 人   /   採掘対象 "+targets.size()+" 種",x,y,ink);
+    text("深層鉱石も含む",x+w-111,y,muted);
+    toggle("pair",x+w-29,y-3,pairedOres,()->{put("baritone.pair",pairedOres=!pairedOres);save();});
+    action("採掘開始",x,y+21,w-170,true,this::mineSelected);
+    String keyNow=workers.toString()+targets+pairedOres;
+    boolean confirmNow=System.nanoTime()<confirmDelivery && keyNow.equals(deliveryKey);
+    action(confirmNow?"渡す":"回収",x+w-164,y+21,62,confirmNow,()->{
+      if(confirmNow) {confirmDelivery=0;note(Delivery.begin(workers,expanded()));}
+      else {
+        deliveryKey=keyNow;confirmDelivery=System.nanoTime()+5000000000L;
+        note("選択したサブの採掘を止め、手持ちの対象品を本体の足元に落とします");
+      }
+    });
+    text("分散採掘",x+w-87,y+29,ink);
+    toggle("distributedMine",x+w-29,y+25,Mining.enabled(),()->{
+      flip("baritone.sharedTargets");Mining.reset();save();
+    });
     }
-    if (!navigate) {
-      action("選んだキャラで採掘開始", x, y + 21, w - 101, true, () -> task(mineCommand()));
-      text("分散採掘", x + w - 86, y + 29, ink);
-      toggle("distributedMine", x + w - 29, y + 25, Mining.enabled(), () -> {
-        flip("baritone.sharedTargets");
-        Mining.reset();
-        save();
-        note(Mining.enabled() ? "鉱脈ごとに担当を分けます" : "採掘先の制限を解除しました");
-      });
-    }
-    else
-      action(
-          "ブロック選択に戻る",
-          x,
-          y + 21,
-          w,
-          false,
-          () -> {
-            navigate = false;
-            input();
-            scroll = 0;
-            shown = 0;
-          });
     int d = (w - 10) / 3;
     action("一時停止", x, y + 51, d, false, () -> task("pause"));
     action("再開", x + d + 5, y + 51, d, false, () -> task("resume"));
     action("停止", x + 2 * d + 10, y + 51, d, false, () -> task("stop"));
-    panel(right, 73, rw, H - 92, navigate ? "移動先" : "採掘するブロック");
-    action(
-        navigate ? "ブロック選択へ" : "座標へ移動",
-        r + b - 87,
-        80,
-        87,
-        false,
-        () -> {
-          navigate = !navigate;
-          input();
-          scroll = 0;
-          shown = 0;
-        });
+    round(right,73,rw,H-92,8,card);
+    String[] tabs={"採掘","範囲","設計図","移動","ルール"};
+    for(int i=0;i<tabs.length;i++) {
+      int id=i,cell=(b+3)/5;
+      button(tabs[i],r+i*cell,81,cell-3,workTab==id,()->tab(id));
+    }
+    if(workTab==4){rules(r,b);return;}
+    if((workTab==1 && !pickingMaterial)||workTab==2){construction(r,b,workTab==2);return;}
     if (navigate) {
       drawField(r, 116, b);
       action(
@@ -1905,12 +1998,18 @@ public class Panel extends Screen {
           });
       return;
     }
-    drawField(r, 109, b);
+    drawField(r, 113, b);
+    if(pickingMaterial) action("範囲に戻る",r,142,b,false,()->tab(1));
+    else {
+      button(selectedOnly?"すべて表示":"選択中  "+targets.size(),r,142,b/2-2,selectedOnly,()->{selectedOnly=!selectedOnly;query=null;});
+      action("選択を解除",r+b/2+2,142,b/2-2,false,()->{targets.clear();persistTargets();});
+    }
     String q = field.getText().strip().toLowerCase(Locale.ROOT);
     if (!q.equals(query)) {
       query = q;
       ores =
           Commands.blocks().stream()
+              .filter(k -> !selectedOnly || targets.contains(k))
               .filter(
                   k ->
                       k.contains(q)
@@ -1931,33 +2030,30 @@ public class Panel extends Screen {
               .toList();
       shown = scroll = 0;
     }
-    int rows = (H - 166) / 31;
-    listStart(r, 144, b, rows, 31, ores.size());
-    if (ores.isEmpty()) text("一致するブロックがありません", r, 155, muted);
+    int rows = (H - 195) / 31;
+    listStart(r, 172, b, rows, 31, ores.size());
+    if (ores.isEmpty()) text("一致するブロックがありません", r, 183, muted);
     for (int i = (int) shown; i < Math.min(ores.size(), (int) shown + rows + 1); i++) {
       String k = ores.get(i);
       var a = net.minecraft.registry.Registries.BLOCK.get(new net.minecraft.util.Identifier(k));
-      int yy = 144 + (int) Math.round((i - shown) * 31);
+      int yy = 172 + (int) Math.round((i - shown) * 31);
       round(
           r,
           yy,
           b - 6,
           28,
           5,
-          k.equals(block)
+          (pickingMaterial?k.equals(block):targets.contains(k))
               ? mix(card, accent, .3)
               : over(r, yy, b - 6, 28) ? raised : mix(card, raised, .32));
       if (alpha > .4) g.drawItem(new net.minecraft.item.ItemStack(a), r + 6, yy + 6);
-      text(fit(a.getName().getString(), b - 42), r + 31, yy + 5, ink);
-      text(fit(k, b - 42), r + 31, yy + 16, muted);
-      hit(
-          r,
-          yy,
-          b - 6,
-          28,
-          () -> {
-            put("baritone.block", block = k);
-            save();
+      text(fit(a.getName().getString(), b - 56), r + 31, yy + 5, ink);
+      text(fit(k, b - 56), r + 31, yy + 16, muted);
+      if(!pickingMaterial && targets.contains(k)) text("✓",r+b-21,yy+9,ink);
+      hit(r,yy,b-6,28,()->{
+            if(pickingMaterial){block=k;Worksite.preview=null;tab(1);}
+            else if(!targets.remove(k)) targets.add(k);
+            persistTargets();
           });
     }
     unclip();
@@ -2140,14 +2236,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.6.9", right + rw - 92, 94, 74);
+    pill("v0.7.0", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.6.9 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.7.0 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {

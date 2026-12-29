@@ -34,13 +34,13 @@ final class Fight {
     this.mode=mode;
     t=mode==Mode.Counter?0:-100;
     prevSelf=hp(s.player);
-    phase="Guarding";
+    phase="警戒中";
     if (enemy!=null) lock(enemy);
   }
   static float hp(PlayerEntity p) { return p.getHealth()+p.getAbsorptionAmount(); }
   double opt(int i) { return value(user,i); }
   boolean enabled(int i) { return opt(i)>=.5; }
-  String state() { return t<0?"Countdown  "+((-t+19)/20)+"s":phase; }
+  String state() { return t<0?"開始まで "+((-t+19)/20)+" 秒":phase; }
   List<String> stats() {
     return List.of(mode+"   /   "+target+"   /   "+Math.max(0,t)/20+" 秒",
         "攻撃  "+attempts+"     推定命中  "+hits+"     被弾  "+taken,
@@ -108,12 +108,12 @@ final class Fight {
     }
     if (t<0) return;
     if (DuelGear.find(b,0)<0 && DuelGear.find(b,1)<0) { Controls.clear(slot,"使用できる武器なし"); return; }
-    if (gear.recover(this,c,b,e)) { phase="Healing"; return; }
+    if (gear.recover(this,c,b,e)) { phase="回復中"; return; }
     int weapon=DuelGear.equip(this,0);
     if (weapon<0) weapon=DuelGear.equip(this,1);
     if (weapon<0) { Controls.clear(slot,"使用できる武器なし"); return; }
     if (e==null) {
-      phase="Guarding";
+      phase="警戒中";
       c.hotbar(weapon);
       hurt=hit=false;
       return;
@@ -144,7 +144,7 @@ final class Fight {
     var plan=brain.plan(t,pos.subtract(b.getPos()).horizontalLength(),charge,hurt,hit,
         swing && enabled(3),enabled(5));
     hurt=hit=false;
-    phase=plan.forward()<0?"Retreating":aimed || b.distanceTo(e)<3.1?"Fighting":"Chasing";
+    phase=plan.forward()<0?"後退中":aimed || b.distanceTo(e)<3.1?"交戦中":"追跡中";
     walk(c,b,plan.forward(),enabled(4)?plan.lateral():0,plan.sprint());
   }
 

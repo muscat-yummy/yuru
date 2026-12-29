@@ -7,15 +7,20 @@ import net.minecraft.entity.projectile.ProjectileEntity;
 import net.minecraft.network.packet.s2c.play.EntityDamageS2CPacket;
 
 public final class Combat {
-  enum Mode { Duel, Target, Counter }
+  enum Mode {
+    Duel("自分と対戦"), Target("相手を指定"), Counter("自動反撃");
+    final String label;
+    Mode(String label) { this.label = label; }
+    public String toString() { return label; }
+  }
   static final Map<Accounts.Slot, Fight> live = new IdentityHashMap<>();
   static final Map<String, Fight> recent = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
   static final Map<String, String> drafts = new HashMap<>();
   static final ArrayDeque<String> messages = new ArrayDeque<>();
   static Accounts.Slot chosen;
   static String last = "";
-  static final String[] options = {"Shield Breaker","Auto Heal","Auto Gapple","Sprint Reset",
-      "Strafe","Combo Escape","Potion Health (%)","Gapple Health (%)","Potion Cooldown (s)","Gapple Cooldown (s)"};
+  static final String[] options = {"斧で盾を崩す","自動回復ポーション","金リンゴを自動で食べる","ダッシュを入れ直す",
+      "左右に動く","連続攻撃から離脱","ポーションを使う体力 (%)","金リンゴを食べる体力 (%)","ポーションの間隔 (秒)","金リンゴの間隔 (秒)"};
   static final double[] min = {0,0,0,0,0,0,1,1,.1,1};
   static final double[] max = {1,1,1,1,1,1,100,100,30,120};
   static final double[] def = {1,1,1,1,1,1,50,65,1.2,20};
@@ -36,7 +41,7 @@ public final class Combat {
   }
   static String state(Accounts.Slot s) {
     var f=live.get(s);
-    return f==null?"Idle":f.state();
+    return f==null?"待機中":f.state();
   }
   static String totals(String user) {
     int w=(int)num("wins."+user,0),l=(int)num("losses."+user,0);

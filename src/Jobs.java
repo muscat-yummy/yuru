@@ -20,6 +20,7 @@ final class Jobs {
     if (mc().player == null) return "未接続";
     try {
       IBaritone b = BaritoneAPI.getProvider().getPrimaryBaritone();
+      if (Delivery.jobs.containsKey(Accounts.current)) return "回収中";
       if (paused) return "一時停止";
       if (b.getMineProcess().isActive()) return Mining.waiting() ? "鉱脈待ち" : "採掘中";
       if (b.getFollowProcess().isActive()) return "追跡中";
@@ -41,6 +42,7 @@ final class Jobs {
     String cmd = input.strip().replaceFirst("^#", "").strip();
     if (cmd.isEmpty() || cmd.equalsIgnoreCase("status")) return state();
     if (cmd.length() > 500 || cmd.contains("\n") || cmd.contains("\r")) return "入力エラー";
+    Delivery.cancel(Accounts.current);
     try {
       var b = BaritoneAPI.getProvider().getPrimaryBaritone();
       var manager = b.getCommandManager();
