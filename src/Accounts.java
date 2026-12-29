@@ -370,6 +370,10 @@ public final class Accounts {
     var bus = slot.bot.getGameEventHandler();
     c.gameRenderer.updateTargetedEntity(1);
     bus.onTick(provider.apply(EventState.PRE, TickEvent.Type.IN));
+    // LocalPlayer's Baritone hook can only send PRE to a registered bot.
+    // Our independent background instances still need their own look update.
+    if (slot.control==null && BaritoneAPI.getProvider().getBaritoneForPlayer(slot.player)!=slot.bot)
+      bus.onPlayerUpdate(new PlayerUpdateEvent(EventState.PRE));
     Controls.tick(slot);
     bus.onPlayerUpdate(new PlayerUpdateEvent(EventState.POST));
     c.world.tick(() -> true);
