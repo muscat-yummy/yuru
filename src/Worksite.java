@@ -14,7 +14,7 @@ import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.*;
 
 final class Worksite {
-  static final String[] labels={"水への進入を避ける","移動中のブロック破壊","足場の設置","ダッシュ","飛び越し","真下掘り","水バケツで着地","持ち物の自動整理","下から一層ずつ建築","露出した鉱石だけ採掘"};
+  static final String[] labels={"水への進入を避ける","移動中のブロック破壊","足場の設置","ダッシュ","飛び越し","真下掘り","水バケツで着地","持ち物の自動整理","下から一層ずつ建築","露出した鉱石だけ採掘","通常採掘で対象外も掘って進む"};
   static Settings.Setting<Boolean> setting(int i) {
     var s=BaritoneAPI.getSettings();
     return switch(i) {
@@ -30,9 +30,11 @@ final class Worksite {
     };
   }
   static boolean value(int i) {
+    if(i==10) return flag("work.rule.10");
     return i==0?BaritoneAPI.getSettings().blocksToAvoid.value.contains(Blocks.WATER):setting(i).value;
   }
   static void apply(int i,boolean v) {
+    if(i==10) return;
     if(i!=0) setting(i).value=v;
     else {
       var avoid=BaritoneAPI.getSettings().blocksToAvoid;
@@ -144,20 +146,23 @@ final class Worksite {
     }
     for(var slot:team) {
       if(i>=count) break;
-      var part=p.slice(length*i/count,length*(i+1)/count);
-      if(slot==null) build(part,p.min);
+      int first=length*i/count,end=length*(i+1)/count;
+      if(slot==null) build(p,first,end);
       else {
         Delivery.cancel(slot);
         Controls.clear(slot,"建築開始");
-        Accounts.scope(slot,()->{build(part,p.min);return null;});
+        Accounts.scope(slot,()->{build(p,first,end);return null;});
       }
       i++;
     }
     preview=null;
     return count+" 人で作業開始";
   }
-  static void build(ISchematic part,BlockPos min) {
+  static void build(Plan plan,int first,int end) {
     Jobs.execute("stop");
-    BaritoneAPI.getProvider().getPrimaryBaritone().getBuilderProcess().build("Yuru",part,min);
+    IBaritone bot=Accounts.agent();
+    if(bot==null) bot=BaritoneAPI.getProvider().getPrimaryBaritone();
+    if(plan.shape()==null && plan.material().isAir()) Excavation.start(bot,plan,first,end);
+    else bot.getBuilderProcess().build("Yuru",plan.slice(first,end),plan.min());
   }
 }

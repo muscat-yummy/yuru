@@ -10,9 +10,14 @@ public final class VerifyMine implements PreLaunchEntrypoint {
       // Load through Knot after Mixin transformation, without starting a game or logging in.
       Class<?> mine = Class.forName("baritone.ej", false, getClass().getClassLoader());
       var methods = Arrays.stream(mine.getDeclaredMethods()).map(m -> m.getName()).toList();
-      for (String hook : new String[]{"yuruCandidates", "yuruWait", "yuruRelease"}) {
+      for (String hook : new String[]{"yuruFinishBlock","yuruCandidates", "yuruWait", "yuruRelease"}) {
         if (methods.stream().noneMatch(n -> n.contains(hook))) throw new AssertionError(hook + methods);
       }
+      Class<?> manager=Class.forName("net.minecraft.class_636",false,getClass().getClassLoader());
+      if(Arrays.stream(manager.getDeclaredMethods()).noneMatch(m->m.getName().contains("yuruCheckDig")))
+        throw new AssertionError("DigGuard");
+      Class<?> job = Class.forName("yuru.Excavation",false,getClass().getClassLoader());
+      if (job.getDeclaredMethods().length==0) throw new AssertionError("Excavation");
       System.out.println("Verified transformed MineProcess on Java " + Runtime.version());
       System.exit(0);
     } catch (ReflectiveOperationException e) {
