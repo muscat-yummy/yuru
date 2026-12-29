@@ -51,7 +51,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'push' && github.event.before == '5d3bec05081216eb89d383a35022b03a36d1bdc9'
+    if: github.event_name == 'push' && github.event.before == '312ff9b1c92402376e678fa8cf146f402c42ccd3'
     needs: build
     permissions:
       contents: write

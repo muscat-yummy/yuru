@@ -1659,21 +1659,21 @@ public class Panel extends Screen {
   }
 
   boolean pairedOres=flag("baritone.pair"), navigate=workTab==3, selectedOnly, pickingMaterial;
-  final Set<String> targets=new LinkedHashSet<>(Arrays.asList(cfg.getProperty("baritone.targets",block).split(",")));
+  final Set<String> mineTargets=new LinkedHashSet<>(Arrays.asList(cfg.getProperty("baritone.targets",block).split(",")));
   List<java.io.File> designs=List.of();
   boolean validatedTargets;
   long refreshed,confirmDelivery;
   String deliveryKey="";
   void persistTargets() {
-    put("baritone.targets",String.join(",",targets));
+    put("baritone.targets",String.join(",",mineTargets));
     put("baritone.block",block);
     query=null;
     save();
   }
   Set<String> expanded() {
-    Set<String> result=new LinkedHashSet<>(targets);
+    Set<String> result=new LinkedHashSet<>(mineTargets);
     result.remove("");
-    if(pairedOres) for(String id:targets) {
+    if(pairedOres) for(String id:mineTargets) {
       String base=id.startsWith("deepslate_")?id.substring(10):id;
       if(base.endsWith("_ore") && Commands.blocks().contains("deepslate_"+base)) {
         result.add(base);result.add("deepslate_"+base);
@@ -1781,8 +1781,8 @@ public class Panel extends Screen {
   }
 
   void mining() {
-    targets.remove("");
-    if(!validatedTargets){targets.retainAll(Commands.blocks());validatedTargets=true;}
+    mineTargets.remove("");
+    if(!validatedTargets){mineTargets.retainAll(Commands.blocks());validatedTargets=true;}
     Worksite.init();
     int x = left + 15, w = lw - 30, r = right + 15, b = rw - 30;
     panel(left, 73, lw, H - 92, "作業するキャラ");
@@ -1908,11 +1908,11 @@ public class Panel extends Screen {
       text(workers.size()+" 人   /   "+(workTab==1?"範囲作業":"設計図の建築"),x,y,ink);
       text("右で位置を確認してから開始",x,y+28,muted);
     } else {
-    text(workers.size()+" 人   /   採掘対象 "+targets.size()+" 種",x,y,ink);
+    text(workers.size()+" 人   /   採掘対象 "+mineTargets.size()+" 種",x,y,ink);
     text("深層鉱石も含む",x+w-111,y,muted);
     toggle("pair",x+w-29,y-3,pairedOres,()->{put("baritone.pair",pairedOres=!pairedOres);save();});
     action("採掘開始",x,y+21,w-170,true,this::mineSelected);
-    String keyNow=workers.toString()+targets+pairedOres;
+    String keyNow=workers.toString()+mineTargets+pairedOres;
     boolean confirmNow=System.nanoTime()<confirmDelivery && keyNow.equals(deliveryKey);
     action(confirmNow?"渡す":"回収",x+w-164,y+21,62,confirmNow,()->{
       if(confirmNow) {confirmDelivery=0;note(Delivery.begin(workers,expanded()));}
@@ -2001,15 +2001,15 @@ public class Panel extends Screen {
     drawField(r, 113, b);
     if(pickingMaterial) action("範囲に戻る",r,142,b,false,()->tab(1));
     else {
-      button(selectedOnly?"すべて表示":"選択中  "+targets.size(),r,142,b/2-2,selectedOnly,()->{selectedOnly=!selectedOnly;query=null;});
-      action("選択を解除",r+b/2+2,142,b/2-2,false,()->{targets.clear();persistTargets();});
+      button(selectedOnly?"すべて表示":"選択中  "+mineTargets.size(),r,142,b/2-2,selectedOnly,()->{selectedOnly=!selectedOnly;query=null;});
+      action("選択を解除",r+b/2+2,142,b/2-2,false,()->{mineTargets.clear();persistTargets();});
     }
     String q = field.getText().strip().toLowerCase(Locale.ROOT);
     if (!q.equals(query)) {
       query = q;
       ores =
           Commands.blocks().stream()
-              .filter(k -> !selectedOnly || targets.contains(k))
+              .filter(k -> !selectedOnly || mineTargets.contains(k))
               .filter(
                   k ->
                       k.contains(q)
@@ -2043,16 +2043,16 @@ public class Panel extends Screen {
           b - 6,
           28,
           5,
-          (pickingMaterial?k.equals(block):targets.contains(k))
+          (pickingMaterial?k.equals(block):mineTargets.contains(k))
               ? mix(card, accent, .3)
               : over(r, yy, b - 6, 28) ? raised : mix(card, raised, .32));
       if (alpha > .4) g.drawItem(new net.minecraft.item.ItemStack(a), r + 6, yy + 6);
       text(fit(a.getName().getString(), b - 56), r + 31, yy + 5, ink);
       text(fit(k, b - 56), r + 31, yy + 16, muted);
-      if(!pickingMaterial && targets.contains(k)) text("✓",r+b-21,yy+9,ink);
+      if(!pickingMaterial && mineTargets.contains(k)) text("✓",r+b-21,yy+9,ink);
       hit(r,yy,b-6,28,()->{
             if(pickingMaterial){block=k;Worksite.preview=null;tab(1);}
-            else if(!targets.remove(k)) targets.add(k);
+            else if(!mineTargets.remove(k)) mineTargets.add(k);
             persistTargets();
           });
     }
