@@ -53,24 +53,3 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
-
-  publish:
-    if: github.event_name == 'push' && github.event.before == 'fd5a0102b17cea1046ab4638a3cce80c763593c0'
-    needs: build
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Yuru-Client-Fabric-1.20.4
-      - env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          jar=Yuru-0.7.3-1.20.4.jar
-          sha256sum "$jar" | cmp - checksums.txt
-          gh release create v0.7.3 "$jar" checksums.txt --target "$GITHUB_SHA" --title "Yuru Client 0.7.3" --notes 'Fabric 1.20.4。0.7.1 の掘削処理を維持。範囲採掘で全員が残りのブロックを分担し、通路を塞ぐ範囲内のブロックも掘れるように修正。Yuru が追加した緑枠のみ撤去。' --latest
-          gh release download v0.7.3 -p "$jar" -D verify
-          cmp "$jar" "verify/$jar"
