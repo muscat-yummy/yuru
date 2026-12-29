@@ -24,8 +24,10 @@ abstract class MineHooks {
     return Mining.candidates(this,candidates);
   }
 
+  // Baritone reuses the boolean parameter slots for references before some returns.
+  // Only capture the result to avoid emitting invalid ILOADs at those sites.
   @Inject(method="onTick",at=@At("RETURN"),cancellable=true,remap=false)
-  private void yuruWait(boolean failed, boolean safe, CallbackInfoReturnable<PathingCommand> ci) {
+  private void yuruWait(CallbackInfoReturnable<PathingCommand> ci) {
     var command=ci.getReturnValue();
     if (command!=null && command.goal instanceof GoalComposite goals
         && goals.goals().length==0 && Mining.blocked(this)) {

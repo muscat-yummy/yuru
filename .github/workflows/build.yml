@@ -36,6 +36,12 @@ jobs:
           assert code.count("java/util/List.stream:") == 3
           assert "baritone/api/pathing/goals/GoalComposite" in code
           PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify transformed Baritone class with Fabric and Java 17
+        run: python ci/verify_mine.py
       - uses: actions/upload-artifact@v4
         with:
           name: Yuru-Client-Fabric-1.20.4
@@ -43,3 +49,27 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.event.before == 'f93ffc2ed9d8af04c02b5211b3cc9062915f1eef'
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Yuru-Client-Fabric-1.20.4
+      - name: Publish and verify client
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jar=Yuru-0.6.8-1.20.4.jar
+          sha256sum "$jar" | cmp - checksums.txt
+          gh release create v0.6.8 "$jar" checksums.txt --target "$GITHUB_SHA" --title "Yuru Client 0.6.8" --notes 'Fabric 1.20.4
+
+          0.6.7 で Baritone の初期化時に発生する VerifyError を修正。分散採掘は維持。旧版の Yuru jar を外して入れ替えてください。' --latest
+          gh release download v0.6.8 -p "$jar" -D verify
+          cmp "$jar" "verify/$jar"
