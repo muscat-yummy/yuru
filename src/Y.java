@@ -315,6 +315,7 @@ public class Y {
     Accounts.tick();
     Worksite.checkWorld();
     if(dark && mc().world!=null) Worksite.init();
+    if(dark && Accounts.root!=null && flag("work.rule.11")) Delivery.autoCollect();
     if(!Delivery.jobs.isEmpty()) Delivery.tick();
     Combat.flush();
     var c = mc();

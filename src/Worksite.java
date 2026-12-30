@@ -14,7 +14,7 @@ import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.*;
 
 final class Worksite {
-  static final String[] labels={"水への進入を避ける","移動中のブロック破壊","足場の設置","ダッシュ","飛び越し","真下掘り","水バケツで着地","持ち物の自動整理","下から一層ずつ建築","露出した鉱石だけ採掘","通常採掘で対象外も掘って進む"};
+  static final String[] labels={"水への進入を避ける","移動中のブロック破壊","足場の設置","ダッシュ","飛び越し","真下掘り","水バケツで着地","持ち物の自動整理","下から一層ずつ建築","露出した鉱石だけ採掘","通常採掘で対象外も掘って進む","ツルハシ耐久25%以下で自動回収"};
   static Settings.Setting<Boolean> setting(int i) {
     var s=BaritoneAPI.getSettings();
     return switch(i) {
@@ -30,11 +30,11 @@ final class Worksite {
     };
   }
   static boolean value(int i) {
-    if(i==10) return flag("work.rule.10");
+    if(i>=10) return flag("work.rule."+i);
     return i==0?BaritoneAPI.getSettings().blocksToAvoid.value.contains(Blocks.WATER):setting(i).value;
   }
   static void apply(int i,boolean v) {
-    if(i==10) return;
+    if(i>=10) return;
     if(i!=0) setting(i).value=v;
     else {
       var avoid=BaritoneAPI.getSettings().blocksToAvoid;
@@ -165,7 +165,10 @@ final class Worksite {
     Jobs.execute("stop");
     IBaritone bot=Accounts.agent();
     if(bot==null) bot=BaritoneAPI.getProvider().getPrimaryBaritone();
-    if(plan.shape()==null && plan.material().isAir()) Excavation.start(bot,plan,crew,worker,total);
+    if(plan.shape()==null && plan.material().isAir()) {
+      Delivery.track(Set.of());
+      Excavation.start(bot,plan,crew,worker,total);
+    }
     else {
       int length=Math.max(plan.w(),plan.d());
       bot.getBuilderProcess().build("Yuru",plan.slice(length*worker/total,length*(worker+1)/total),plan.min());

@@ -25,6 +25,8 @@ jobs:
       - name: Check packaged classes, resources and Baritone
         run: |
           python ci/verify.py
+          javac --release 17 -d build/check src/Durability.java ci/DurabilityCheck.java
+          java -ea -cp build/check yuru.DurabilityCheck
           javac --release 17 -d build/check src/Crew.java ci/CrewCheck.java
           java -ea -cp build/check yuru.CrewCheck
           javac --release 17 -d build/check src/DigWatch.java ci/DigCheck.java
@@ -53,3 +55,24 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.event.before == 'ef14ca354f284f72182a7f330625bc78ec58b27d'
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Yuru-Client-Fabric-1.20.4
+      - env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jar=Yuru-0.7.4-1.20.4.jar
+          sha256sum "$jar" | cmp - checksums.txt
+          gh release create v0.7.4 "$jar" checksums.txt --target "$GITHUB_SHA" --title "Yuru Client 0.7.4" --notes 'Fabric 1.20.4。Baritone のルールにツルハシ耐久25%以下での自動回収を追加（初期オフ）。手動回収は1回押すだけで開始。' --latest
+          gh release download v0.7.4 -p "$jar" -D verify
+          cmp "$jar" "verify/$jar"

@@ -42,6 +42,47 @@ final class Delivery {
     }
     return -1;
   }
+  static void track(Set<Identifier> ids) {
+    var s=Accounts.current;
+    if(s==null) return;
+    s.pickSlot=-1;
+    s.haulBlocks.clear();
+    for(var id:ids) if(id.getNamespace().equals("minecraft")) s.haulBlocks.add(id.getPath());
+  }
+  static boolean worn(net.minecraft.item.ItemStack stack) {
+    return stack.isIn(net.minecraft.registry.tag.ItemTags.PICKAXES) && stack.isDamageable()
+        && Durability.low(stack.getMaxDamage(),stack.getDamage());
+  }
+  static boolean beforeDig(boolean area,net.minecraft.util.math.BlockPos pos) {
+    var s=Accounts.current;
+    if(s==null || s==Accounts.root || s==Accounts.active || s.player.isCreative()) return true;
+    if(area) {
+      var id=Registries.BLOCK.getId(s.world.getBlockState(pos).getBlock());
+      if(id.getNamespace().equals("minecraft")) s.haulBlocks.add(id.getPath());
+    }
+    var stack=s.player.getMainHandStack();
+    if(stack.isIn(net.minecraft.registry.tag.ItemTags.PICKAXES)) s.pickSlot=s.player.getInventory().selectedSlot;
+    return !flag("work.rule.11") || !worn(stack);
+  }
+  static void autoCollect() {
+    for(var s:Accounts.slots.values()) {
+      if(s==Accounts.root || s==Accounts.active || !s.ready() || s.control!=null || s.paused
+          || jobs.containsKey(s) || !s.player.isAlive() || s.player.isSpectator() || s.player.isCreative()) continue;
+      var dig=Excavation.get(s.bot);
+      if(!s.bot.getMineProcess().isActive() && (dig==null || !dig.isActive())) continue;
+      if(!worn(s.player.getMainHandStack()) &&
+          (s.pickSlot<0 || !worn(s.player.getInventory().getStack(s.pickSlot)))) continue;
+      var drops=items(s.haulBlocks);
+      Accounts.scope(s,()->Jobs.execute("stop"));
+      if(!Accounts.root.ready() || !Accounts.root.player.isAlive()
+          || s.world.getRegistryKey()!=Accounts.root.world.getRegistryKey()) {
+        say(s.user+" の採掘を停止。本体に戻れません");
+        continue;
+      }
+      jobs.put(s,new Delivery(drops));
+      say(s.user+"  ツルハシ耐久25%以下のため回収に移行");
+    }
+  }
   static String begin(Set<String> workers,Set<String> ids) {
     Set<Item> items=items(ids);
     int count=0;
@@ -74,13 +115,14 @@ final class Delivery {
     if(p.currentScreenHandler!=p.playerScreenHandler || !p.playerScreenHandler.getCursorStack().isEmpty()
         || p.isSpectator() || p.isCreative() || ticks<next) return;
     int i=find(s,items);
-    if(i<0) {cancel(s);say(s.user+" が "+sent+" 個を本体の足元に渡しました");return;}
+    if(i<0 && sent>0) {cancel(s);say(s.user+" が "+sent+" 個を本体の足元に渡しました");return;}
     var receiver=s.world.getPlayerByUuid(host.player.getUuid());
     if(receiver==null || p.distanceTo(receiver)>1.6 || !p.canSee(receiver)) {
       s.bot.getCustomGoalProcess().setGoalAndPath(new GoalNear(host.player.getBlockPos(),1));
       moving=true; next=ticks+30; return;
     }
     if(moving) {s.bot.getPathingBehavior().cancelEverything();moving=false;next=ticks+5;return;}
+    if(i<0) {cancel(s);say(s.user+" が本体に戻りました");return;}
     if(receiver.isSpectator() || p.isInLava() || receiver.isOnFire()
         || s.world.getPlayers().stream().anyMatch(o->o!=p && o!=receiver && !o.isSpectator() && o.distanceTo(receiver)<2
           && Accounts.slots.values().stream().noneMatch(t->t.player!=null && t.player.getUuid().equals(o.getUuid())))) return;

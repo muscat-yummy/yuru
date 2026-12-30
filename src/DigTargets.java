@@ -57,6 +57,7 @@ public final class DigTargets {
       Identifier id=Identifier.tryParse(word);
       if(id!=null && Registries.BLOCK.containsId(id)) job.ids.add(id);
     }
+    Delivery.track(job.ids);
   }
   public static boolean allow(Object manager,BlockPos pos) {
     if(manager!=mc().interactionManager || mc().player==null || mc().world==null || Jobs.paused) return true;
@@ -74,6 +75,7 @@ public final class DigTargets {
         || h.getType()!=net.minecraft.util.hit.HitResult.Type.BLOCK || !pos.equals(h.getBlockPos())
         || !DigWatch.reachable(mc().player.getEyePos().squaredDistanceTo(h.getPos()),
             mc().interactionManager.getReachDistance(),bot.getPlayerContext().playerController().getBlockReachDistance())) return false;
+    if(!Delivery.beforeDig(area,pos)) return false;
     if(!area && !pos.equals(job.locked)) {
       job.watch.reset();
       job.locked=pos.toImmutable();

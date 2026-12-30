@@ -44,6 +44,8 @@ public final class Accounts {
 
   static class Slot {
     Controls control;
+    final Set<String> haulBlocks=new HashSet<>();
+    int pickSlot=-1;
     final Session session;
     Object login;
     net.minecraft.client.session.ProfileKeys keys =

@@ -1662,8 +1662,7 @@ public class Panel extends Screen {
   final Set<String> mineTargets=new LinkedHashSet<>(Arrays.asList(cfg.getProperty("baritone.targets",block).split(",")));
   List<java.io.File> designs=List.of();
   boolean validatedTargets;
-  long refreshed,confirmDelivery;
-  String deliveryKey="";
+  long refreshed;
   void persistTargets() {
     put("baritone.targets",String.join(",",mineTargets));
     put("baritone.block",block);
@@ -1912,15 +1911,7 @@ public class Panel extends Screen {
     text("深層鉱石も含む",x+w-111,y,muted);
     toggle("pair",x+w-29,y-3,pairedOres,()->{put("baritone.pair",pairedOres=!pairedOres);save();});
     action("採掘開始",x,y+21,w-170,true,this::mineSelected);
-    String keyNow=workers.toString()+mineTargets+pairedOres;
-    boolean confirmNow=System.nanoTime()<confirmDelivery && keyNow.equals(deliveryKey);
-    action(confirmNow?"渡す":"回収",x+w-164,y+21,62,confirmNow,()->{
-      if(confirmNow) {confirmDelivery=0;note(Delivery.begin(workers,expanded()));}
-      else {
-        deliveryKey=keyNow;confirmDelivery=System.nanoTime()+5000000000L;
-        note("選択したサブの採掘を止め、手持ちの対象品を本体の足元に落とします");
-      }
-    });
+    action("回収",x+w-164,y+21,62,false,()->note(Delivery.begin(workers,expanded())));
     text("分散採掘",x+w-87,y+29,ink);
     toggle("distributedMine",x+w-29,y+25,Mining.enabled(),()->{
       flip("baritone.sharedTargets");Mining.reset();save();
@@ -2236,14 +2227,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.7.3", right + rw - 92, 94, 74);
+    pill("v0.7.4", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.7.3 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.7.4 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {
