@@ -55,24 +55,3 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
-
-  publish:
-    if: github.event_name == 'push' && github.event.before == 'befca0df94c7a4aa75a96e8e2fe24395dc1a50ae'
-    needs: build
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Yuru-Client-Fabric-1.20.4
-      - env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          jar=Yuru-0.7.5-1.20.4.jar
-          sha256sum "$jar" | cmp - checksums.txt
-          gh release create v0.7.5 "$jar" checksums.txt --target "$GITHUB_SHA" --title "Yuru Client 0.7.5" --notes 'Fabric 1.20.4。ツルハシの耐久が25%以下になったら予備に持ち替え、全て25%以下で自動回収。' --latest
-          gh release download v0.7.5 -p "$jar" -D verify
-          cmp "$jar" "verify/$jar"
