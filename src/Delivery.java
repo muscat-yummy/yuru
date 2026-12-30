@@ -53,6 +53,12 @@ final class Delivery {
     return stack.isIn(net.minecraft.registry.tag.ItemTags.PICKAXES) && stack.isDamageable()
         && Durability.low(stack.getMaxDamage(),stack.getDamage());
   }
+  static int spare(Accounts.Slot s) {
+    return Durability.spare(i->{
+      var item=s.player.getInventory().getStack(i);
+      return item.isIn(net.minecraft.registry.tag.ItemTags.PICKAXES) && !worn(item);
+    });
+  }
   static boolean beforeDig(boolean area,net.minecraft.util.math.BlockPos pos) {
     var s=Accounts.current;
     if(s==null || s==Accounts.root || s==Accounts.active || s.player.isCreative()) return true;
@@ -62,7 +68,12 @@ final class Delivery {
     }
     var stack=s.player.getMainHandStack();
     if(stack.isIn(net.minecraft.registry.tag.ItemTags.PICKAXES)) s.pickSlot=s.player.getInventory().selectedSlot;
-    return !flag("work.rule.11") || !worn(stack);
+    if(!flag("work.rule.11") || !worn(stack)) return true;
+    // Baritone may reselect a faster, worn tool even after switching to a spare.
+    int replacement=spare(s);
+    if(replacement<0 || replacement>=9) return false;
+    s.player.getInventory().selectedSlot=s.pickSlot=replacement;
+    return true;
   }
   static void autoCollect() {
     for(var s:Accounts.slots.values()) {
@@ -72,6 +83,23 @@ final class Delivery {
       if(!s.bot.getMineProcess().isActive() && (dig==null || !dig.isActive())) continue;
       if(!worn(s.player.getMainHandStack()) &&
           (s.pickSlot<0 || !worn(s.player.getInventory().getStack(s.pickSlot)))) continue;
+      int replacement=spare(s);
+      if(replacement>=0) {
+        var p=s.player;
+        var inv=p.getInventory();
+        int dest=worn(p.getMainHandStack())?inv.selectedSlot:s.pickSlot;
+        if(replacement<9) {
+          if(inv.selectedSlot==dest) inv.selectedSlot=replacement;
+          s.pickSlot=replacement;
+        } else if(p.currentScreenHandler==p.playerScreenHandler && p.playerScreenHandler.getCursorStack().isEmpty()) {
+          Accounts.scope(s,()->{
+            s.manager.clickSlot(p.playerScreenHandler.syncId,replacement==40?45:replacement,dest,SlotActionType.SWAP,p);
+            return null;
+          });
+          s.pickSlot=dest;
+        }
+        continue;
+      }
       var drops=items(s.haulBlocks);
       Accounts.scope(s,()->Jobs.execute("stop"));
       if(!Accounts.root.ready() || !Accounts.root.player.isAlive()

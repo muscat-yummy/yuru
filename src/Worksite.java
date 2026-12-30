@@ -14,7 +14,7 @@ import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.*;
 
 final class Worksite {
-  static final String[] labels={"水への進入を避ける","移動中のブロック破壊","足場の設置","ダッシュ","飛び越し","真下掘り","水バケツで着地","持ち物の自動整理","下から一層ずつ建築","露出した鉱石だけ採掘","通常採掘で対象外も掘って進む","ツルハシ耐久25%以下で自動回収"};
+  static final String[] labels={"水への進入を避ける","移動中のブロック破壊","足場の設置","ダッシュ","飛び越し","真下掘り","水バケツで着地","持ち物の自動整理","下から一層ずつ建築","露出した鉱石だけ採掘","通常採掘で対象外も掘って進む","全ツルハシ耐久25%以下で自動回収"};
   static Settings.Setting<Boolean> setting(int i) {
     var s=BaritoneAPI.getSettings();
     return switch(i) {

@@ -129,9 +129,13 @@ final class Excavation implements IBaritoneProcess {
       crew.release(this);target=null; watch.reset(); return hold();
     }
     int best=player.getInventory().selectedSlot;
-    float speed=player.getMainHandStack().getMiningSpeedMultiplier(state);
+    boolean protect=flag("work.rule.11") && Accounts.current!=null
+        && Accounts.current!=Accounts.root && Accounts.current!=Accounts.active && !player.isCreative();
+    float speed=protect && Delivery.worn(player.getMainHandStack())?0:player.getMainHandStack().getMiningSpeedMultiplier(state);
     for(int i=0;i<9;i++) {
-      float v=player.getInventory().getStack(i).getMiningSpeedMultiplier(state);
+      var item=player.getInventory().getStack(i);
+      if(protect && Delivery.worn(item)) continue;
+      float v=item.getMiningSpeedMultiplier(state);
       if(v>speed){speed=v;best=i;}
     }
     player.getInventory().selectedSlot=best;
