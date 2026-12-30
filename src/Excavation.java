@@ -200,6 +200,7 @@ final class Excavation implements IBaritoneProcess {
       if(failures>=24) say(player.getGameProfile().getName()+"  掘れる位置に移動できないため範囲採掘を停止");
       onLostControl();return null;
     }
+    if(safe && DigTargets.manual(bot)) return new PathingCommand(null,PathingCommandType.REQUEST_PAUSE);
     tick++;
     retries.values().removeIf(t->t<=tick);
     BlockPos claim=target!=null?target:destination;

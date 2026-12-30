@@ -30,7 +30,8 @@ final class Worksite {
     };
   }
   static boolean value(int i) {
-    if(i>=10) return flag("work.rule."+i);
+    if(i==10) return DigPolicy.passage(cfg.getProperty("work.rule.10"));
+    if(i>10) return flag("work.rule."+i);
     return i==0?BaritoneAPI.getSettings().blocksToAvoid.value.contains(Blocks.WATER):setting(i).value;
   }
   static void apply(int i,boolean v) {
