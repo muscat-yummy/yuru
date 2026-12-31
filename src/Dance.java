@@ -18,22 +18,63 @@ final class Dance {
       say("ダンス終了  "+current.size()+" 人"); return;
     }
     if(!arg.isBlank() && !arg.equalsIgnoreCase("start")){say("*dance / *dance stop");return;}
-    if(current.isEmpty()) epoch=ticks;
-    var viewer=Accounts.root.player.getPos();
-    for(var s:all){
-      if(s==Accounts.active || s.control!=null || s.player.isSpectator() || !s.player.isAlive()
-          || Delivery.jobs.containsKey(s)) continue;
-      if(Accounts.scope(s,()->s.bot.getPathingBehavior().isPathing() || s.bot.getMineProcess().isActive()
-          || Jobs.paused || s.bot.getPathingControlManager().mostRecentInControl().filter(x->x.isActive()).isPresent())) continue;
-      var origin=s.player.getPos();
-      var dir=viewer.subtract(origin);
-      float yaw=dir.horizontalLength()<.1?s.player.getYaw():(float)Math.toDegrees(Math.atan2(-dir.x,dir.z));
-      Controls.start(s,"Dance",c->step(s,c,yaw,origin));
+    var host=Accounts.root;
+    if(host==null || !host.ready()) return;
+    var team=new Dance();
+    for(var member:all){
+      if(member.world.getRegistryKey()!=host.world.getRegistryKey()) continue;
+      if(!dancing(member) && !LineUp.idle(member))continue;
+      team.origins.put(member,member.player.getPos());
+      team.order.add(member);
     }
-    long n=all.stream().filter(Dance::dancing).count();
-    say(n==0?"待機中のサブがいません":"ダンス中  "+n+" 人   /   *dance stop");
+    if(team.order.isEmpty()){say("待機中のサブがいません");return;}
+    team.arrange(host.player.getPos());
+    for(var member:team.order){
+      if(dancing(member))Controls.clear(member);
+      Controls.start(member,"Dance",c->team.step(member,c));
+    }
+    long n=team.order.stream().filter(Dance::dancing).count();
+    say("ダンス中  "+n+" 人   /   *dance stop");
   }
-  static int epoch;
+
+  final int epoch=ticks;
+  final java.util.Map<Accounts.Slot,Vec3d> origins=new java.util.IdentityHashMap<>();
+  final java.util.List<Accounts.Slot> order=new java.util.ArrayList<>();
+  float yaw;
+  double cos,sin,scale=1;
+  boolean jumps=true;
+
+  void arrange(Vec3d viewer){
+    Vec3d center=Vec3d.ZERO;
+    for(var p:origins.values())center=center.add(p);
+    center=center.multiply(1d/order.size());
+    var dir=viewer.subtract(center);
+    yaw=dir.horizontalLength()<.1?order.get(0).player.getYaw():(float)Math.toDegrees(Math.atan2(-dir.x,dir.z));
+    // Align the whole stage with an existing row even when viewed from one end.
+    Vec3d axis=Vec3d.ZERO;
+    for(var a:origins.values())for(var b:origins.values()){
+      var d=a.subtract(b);
+      if(d.horizontalLength()>axis.horizontalLength())axis=d;
+    }
+    if(axis.horizontalLength()>1){
+      double angle=Math.toDegrees(Math.atan2(axis.z,axis.x));
+      if(Math.cos(Math.toRadians(angle-yaw))<0)angle+=180;
+      yaw=(float)angle;
+    }
+    cos=Math.cos(Math.toRadians(yaw));sin=Math.sin(Math.toRadians(yaw));
+    order.sort(java.util.Comparator.comparingDouble(a->origins.get(a).x*cos+origins.get(a).z*sin));
+    // Reduce travel for everyone if one dancer is beside an edge.
+    for(var member:order){
+      var origin=origins.get(member);
+      for(int dx=-5;dx<=5;dx++)for(int dz=-5;dz<=5;dz++){
+        double distance=Math.hypot(dx,dz)*.4;
+        if(distance>2)continue;
+        var tile=BlockPos.ofFloored(origin.add(dx*.4,0,dz*.4));
+        if(!Patrol.stand(member,tile))scale=Math.min(scale,Math.max(0,(distance-.85)/1.6));
+        if(!Patrol.free(member,tile.up(2)) || !Patrol.free(member,tile.up(3)))jumps=false;
+      }
+    }
+  }
   static boolean safe(Accounts.Slot s,Vec3d pos){
     for(double x:new double[]{-.28,.28}) for(double z:new double[]{-.28,.28}){
       BlockPos tile=BlockPos.ofFloored(pos.add(x,0,z));
@@ -41,59 +82,57 @@ final class Dance {
     }
     return true;
   }
-  static void step(Accounts.Slot s,Control c,float yaw,Vec3d origin){
-    var team=Combat.subs().stream().filter(Dance::dancing).toList();
-    int i=team.indexOf(s), n=team.size();
-    if(i<0) return;
+  void step(Accounts.Slot s,Control c){
+    int i=order.indexOf(s),n=order.size();
+    Vec3d origin=origins.get(s);
     int t=Math.floorMod(ticks-epoch,160);
-    int sign=(i%2==0?1:-1);
-    int delay=n<3?0:Math.min(18,i*20/n);
-    int wave=Math.floorMod(t-delay,160);
-    double phase=t*Math.PI/20, side=0, depth=0, turn=0, pitch=0;
-    boolean jump=false, crouch=false;
+    double lane=n==1?0:(2d*i-n+1)/(n-1);
+    int delay=n<3?0:(int)Math.round(12*Math.abs(lane));
+    double side=0,depth=0,turn=0,pitch=0;
+    boolean jump=false,crouch=false;
     if(t<40){
-      // Step-touch with a body dip on the second half of each beat.
-      side=sign*1.28*Math.sin(phase);
-      depth=n>=3?.45*Math.sin(2*phase+2*Math.PI*i/n):0;
-      turn=-sign*36*Math.sin(phase);
-      crouch=t%20>=9 && t%20<14;
+      double a=t*Math.PI/20;
+      side=1.08*Math.sin(a);
+      depth=.36*Math.sin(2*a);
+      turn=-34*Math.sin(a);
+      crouch=t%20>=9 && t%20<13;
       pitch=crouch?21:-8;
-    } else if(t<80){
+    }else if(t<80){
       double a=(t-40)*Math.PI/20;
-      if(n==1){side=1.12*Math.sin(a);depth=.85*(1-Math.cos(a));}
-      else if(n==2){side=sign*.6*(1-Math.cos(a));depth=sign*.95*Math.sin(a);}
+      double spread=(1-Math.cos(a))*.5;
+      if(n==1){side=1.05*Math.sin(a);depth=1.42*spread;}
       else {
-        double angle=i*2*Math.PI/n;
-        double spread=Math.sin(a/2)*(n>=5?1.65:1.15);
-        side=spread*Math.cos(angle);depth=spread*Math.sin(angle);
+        side=lane*spread*(n>=5?1.36:1.06);
+        depth=(n==2?.7:1.25-1.65*Math.abs(lane))*spread;
       }
-      turn=sign*9*(t-40);pitch=-22*Math.sin(a);
-      jump=t==49 || t==69;
-    } else if(t<120){
-      int beat=wave-80;
-      if(beat>=0 && beat<21){
-        double arc=Math.sin(beat*Math.PI/21);
-        depth=arc*(n==2?sign:1)*1.1;
-        turn=sign*arc*72;
-        pitch=-35*arc;
-        crouch=beat<4; jump=beat==4;
-      } else {crouch=true;pitch=20;}
-    } else {
-      double a=(t-120)*Math.PI/20;
-      side=sign*Math.sin(2*a)*.95;
-      depth=.64*Math.sin(a);
-      turn=sign*(t-120)*18;
-      pitch=16*Math.cos(2*a);
-      jump=t==120 || t==140;
-      crouch=t>=153;
+      turn=(t-40)*9;pitch=-22*Math.sin(a);
+      jump=t==57;
+    }else if(t<120){
+      int beat=t-80-delay;
+      double arc=Math.sin(Math.PI*MathHelper.clamp(beat/24d,0,1));
+      depth=.78*arc;
+      turn=lane*arc*58;
+      pitch=-32*arc;
+      crouch=beat>=0 && beat<5;
+      jump=beat==5;
+    }else{
+      double a=(t-120)*Math.PI/16;
+      if(t<152){
+        side=.8*Math.sin(a);
+        depth=.42*(1-Math.cos(a));
+        turn=(t-120)*22.5;
+        pitch=16*Math.sin(2*a);
+      }
+      jump=t==126;
+      crouch=t>=154 && t<158;
     }
-    double rad=Math.toRadians(yaw);
-    Vec3d goal=origin.add(side*Math.cos(rad)-depth*Math.sin(rad),0,
-        side*Math.sin(rad)+depth*Math.cos(rad));
+    Vec3d goal=origin.add(scale*(side*cos-depth*sin),0,scale*(side*sin+depth*cos));
     var b=s.player;
     c.look((float)(yaw+turn),(float)pitch);
-    Vec3d diff=goal.subtract(b.getPos());
+    // Brake before changing direction, especially while airborne.
+    Vec3d diff=goal.subtract(b.getPos()).subtract(b.getVelocity().multiply(b.isOnGround()?1.2:3.5));
     double dist=diff.horizontalLength();
+    jump&=jumps;
     if(b.getPos().distanceTo(origin)>5 || Math.abs(b.getY()-origin.y)>1.6){
       Controls.clear(s);return;
     }
@@ -101,7 +140,7 @@ final class Dance {
     if(dist>.09){
       var step=new Vec3d(diff.x,0,diff.z).normalize();
       var feet=new Vec3d(b.getX(),origin.y,b.getZ());
-      if(safe(s,feet.add(step.multiply(.4))) && safe(s,feet.add(step.multiply(jump?1.35:.87)))){
+      if(safe(s,feet.add(step.multiply(.4))) && safe(s,feet.add(step.multiply(jump?1.35:.65)))){
         double facing=Math.toRadians(b.getYaw());
         double speed=Math.min(1,dist*2.4);
         forward=(float)((step.z*Math.cos(facing)-step.x*Math.sin(facing))*speed);
@@ -109,6 +148,6 @@ final class Dance {
       } else {jump=false;crouch=true;}
     }
     c.move(forward,left,jump && b.isOnGround(),crouch,false);
-    if(t==10 || t==30 || t==120 || wave==84) b.swingHand(t==30?Hand.OFF_HAND:Hand.MAIN_HAND);
+    if(t==10 || t==30 || t==120 || t==85+delay) b.swingHand(t==30?Hand.OFF_HAND:Hand.MAIN_HAND);
   }
 }
