@@ -57,24 +57,3 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
-
-  publish:
-    if: github.event_name == 'push' && github.event.before == '527c4c0a0042fd8aac91c53486a503793d8d76e7'
-    needs: build
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Yuru-Client-Fabric-1.20.4
-      - env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          jar=Yuru-0.8.4-1.20.4.jar
-          sha256sum "$jar" | cmp - checksums.txt
-          gh release create v0.8.4 "$jar" checksums.txt --target "$GITHUB_SHA" --title "Yuru Client 0.8.4" --notes '*line で本体から見て左から名前の末尾番号順に整列。2ブロック間隔を維持。' --latest
-          gh release download v0.8.4 -p "$jar" -D verify
-          cmp "$jar" "verify/$jar"
