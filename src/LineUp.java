@@ -6,6 +6,7 @@ import static yuru.Y.*;
 import yuru.api.YuruAddon.Control;
 
 final class LineUp {
+  static final int SPACING=2;
   static boolean running(Accounts.Slot s){return s.control!=null && s.control.source.equals("Line");}
   static boolean idle(Accounts.Slot s){
     return s!=Accounts.active && s.control==null && !s.player.isSpectator() && s.player.isAlive()
@@ -60,10 +61,10 @@ final class LineUp {
     int n=team.size();
     for(int ring=0;ring<=14;ring++)for(int depth=0;depth<=ring;depth++)
       for(int offset:new int[]{ring-depth,depth-ring})for(int dy:new int[]{0,1,-1,2,-2}){
-        var start=host.player.getBlockPos().offset(front,5+depth).offset(side,offset-2*(n-1)).up(dy);
+        var start=host.player.getBlockPos().offset(front,5+depth).offset(side,offset-SPACING*(n-1)/2).up(dy);
         boolean ok=true;
         for(int i=0;i<n;i++){
-          var p=start.offset(side,4*i);
+          var p=start.offset(side,SPACING*i);
           if(!routes.get(i).containsKey(p) || !ground(team.get(i),p)){ok=false;break;}
           for(var other:host.world.getPlayers()){
             if(team.stream().anyMatch(a->a.player.getUuid().equals(other.getUuid()))) continue;
@@ -76,7 +77,7 @@ final class LineUp {
           var member=team.get(i);
           var line=new LineUp();
           var route=routes.get(i);
-          var p=start.offset(side,4*i);
+          var p=start.offset(side,SPACING*i);
           while(true){
             line.steps.addFirst(p);
             var prev=route.get(p);
@@ -86,7 +87,7 @@ final class LineUp {
           if(line.steps.size()>1)line.steps.removeFirst();
           Controls.start(member,"Line",c->line.walk(member,c,host));
         }
-        say(n+" 人で整列  /  4 ブロック間隔");return;
+        say(n+" 人で整列  /  "+SPACING+" ブロック間隔");return;
       }
     say("安全に並べる場所がありません");
   }
