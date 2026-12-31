@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/muscat-yummy/yuru/releases/download/v0.8.1/Yuru-0.8.1-1.20.4.jar"><strong>Download v0.8.1 (.jar)</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/muscat-yummy/yuru/releases/download/v0.8.2/Yuru-0.8.2-1.20.4.jar"><strong>Download v0.8.2 (.jar)</strong></a> &nbsp;·&nbsp;
   <a href="https://github.com/muscat-yummy/yuru/releases">Releases</a> &nbsp;·&nbsp;
   <a href="docs/guide.md">使い方</a> &nbsp;·&nbsp;
   <a href="https://github.com/muscat-yummy/yuru/issues">Issues</a>
@@ -47,7 +47,7 @@ Advanced の **Alt Tool** でサブを参加させ、**Combat** の左でサブ�
 
 「ボディーガード」は本体を追い、「ALSOK」はサブの開始地点を巡回します。攻撃対象と半径はサブごとに選べます。仲間は `*trust add 名前` で両方の対象から外せます。
 
-`*line` で待機中のサブが本体の正面に4ブロック間隔で並びます。整列したら `*dance` で人数に合わせたステップやターンを楽しめます。もう一度 `*dance` で停止します。
+`*line` で待機中のサブが本体の正面に2ブロック間隔で並びます。整列したら `*dance` で人数に合わせたステップやターンを楽しめます。もう一度 `*dance` で停止します。
 
 Panda Duel を使っていた場合は起動前に旧 `panda_duel-*.jar` を外してください。[操作方法とコマンド](docs/guide.md#combat)
 
