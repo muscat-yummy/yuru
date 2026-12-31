@@ -581,7 +581,7 @@ public class Panel extends Screen {
               "左で作業するキャラを選択。右で作業内容やルールを設定",
               "モジュールの設定を JSON で保存・共有します",
               "アドオンを選んで機能を使ったり、サブを操作したりできます",
-              "サブごとに対戦相手を指定したり、反撃を設定したりできます"
+              "サブを選んで戦い方を設定。護衛と巡回もここから開始できます"
             }
             [page],
         headingX,
@@ -1392,125 +1392,161 @@ public class Panel extends Screen {
     }
   }
 
-  boolean combatStats, showLast;
+  int combatTab;
+  boolean showLast;
   String editingSub="";
-
-  void combat() {
-    int x=left+13,w=lw-26,r=right+14,b=rw-28;
+  void modeMark(int x,int y,int index,int c){
+    int[][] paths=switch(index){
+      case 0 -> new int[][]{{1,1,4,2,15,13},{14,1,11,2,0,13},{1,9,5,13},{10,13,14,9}};
+      case 1 -> new int[][]{{3,3,12,3,12,12,3,12,3,3},{8,0,8,5},{8,10,8,15},{0,8,5,8},{10,8,15,8}};
+      case 2 -> new int[][]{{6,1,0,7,6,13},{1,7,10,7,14,10,14,14}};
+      case 3 -> new int[][]{{1,3,8,0,15,3,14,10,8,15,2,10,1,3},{5,7,7,9,11,5}};
+      default -> new int[][]{{0,7,8,0,16,7},{2,6,2,15,14,15,14,6},{6,15,6,9,10,9,10,15}};
+    };
+    for(int[] a:paths)for(int j=2;j<a.length;j+=2)line(x+a[j-2],y+a[j-1],x+a[j],y+a[j+1],c);
+  }
+  void combat(){
+    int total=lw+rw+10;
+    lw=Math.round(total*.27f);
+    int mid=left+lw+8,mw=Math.round(total*.245f);
+    right=mid+mw+8; rw=left+total-right;
+    int x=left+9,w=lw-18,r=right+12,b=rw-24;
     var online=Combat.subs();
-    panel(left,73,lw,H-92,"参加中  /  "+online.size());
-    action("全員停止",x+w-68,80,68,false,Combat::stopAll);
-    int rows=(H-161)/39;
-    listStart(x,115,w,rows,39,online.size());
+    if(!online.contains(Combat.chosen) && !online.isEmpty()){
+      Combat.chosen=online.stream().filter(a->a!=Accounts.active).findFirst().orElse(online.get(0));
+      editingSub="";
+    }
+    panel(left,73,lw,H-92,"サブ");
+    pill(Combat.live.size()+" / "+online.size()+" 稼働",left+lw-84,83,74);
+    int rows=Math.max(1,(H-176)/46);
+    listStart(x,114,w,rows,46,online.size());
     for(int i=(int)shown;i<Math.min(online.size(),(int)shown+rows+1);i++){
       var sub=online.get(i);
-      int y=115+(int)Math.round((i-shown)*39);
+      int y=114+(int)Math.round((i-shown)*46);
       boolean sel=Combat.chosen==sub;
-      round(x,y,w-6,35,5,sel?accent:over(x,y,w-6,35)?muted:edge);
-      round(x+1,y+1,w-8,33,4,sel?mix(card,accent,.2):mix(card,raised,.42));
-      title(fit(sub.user,(int)((w-78)*.8)),x+8,y+5,1);
-      text("体力 "+Math.round(sub.player.getHealth()),x+w-55,y+6,ink);
-      text(sub==Accounts.active?"手動操作中":Combat.state(sub),x+8,y+20,sel?ink:muted);
-      hit(x,y,w-6,35,()->{
-        Combat.chosen=sub;
-        editingSub="";
-        showLast=false;
-        detailMode(false);
-      });
+      var job=Combat.live.get(sub);
+      float hp=sub.player.getHealth();
+      int col=hp<7?0xf17979:color(0x248465,0x70dcb7);
+      round(x,y,w-5,42,6,sel?mix(card,accent,.23):over(x,y,w-5,42)?raised:mix(card,raised,.42));
+      if(sel)round(x,y+6,3,30,1,accent);
+      title(fit(sub.user,(int)((w-53)*.82)),x+9,y+5,.99f);
+      text(Math.round(hp)+" HP",x+w-42,y+6,col);
+      String state=sub==Accounts.active?"手動操作中":job==null?Combat.state(sub):job.mode+"  "+job.state();
+      text(fit(state,w-22),x+9,y+20,job!=null?ink:muted);
+      round(x+9,y+34,w-23,3,1,edge);
+      int bar=Math.round((w-23)*Math.min(1,hp/sub.player.getMaxHealth()));
+      if(bar>0)round(x+9,y+34,bar,3,1,col);
+      hit(x,y,w-5,42,()->{Combat.chosen=sub;editingSub="";combatTab=0;showLast=false;detailMode(false);});
     }
     unclip();
-    text(fit(Combat.last,w),x,H-40,muted);
+    if(online.isEmpty())text("参加中のサブなし",x+7,126,muted);
+    action("全員停止",x,H-53,w,false,Combat::stopAll);
     var s=Combat.chosen;
     if(!Addons.ready(s)){
-      panel(right,73,rw,H-92,"対戦相手");
-      text(online.isEmpty()?"Alt Tool でサブを参加させてください":"左の一覧からサブを選択",r,126,muted);
-      if(online.isEmpty()) action("Alt Tool",r,152,105,true,()->{
-        page=4; altView=scroll=0; shown=0; input();
-      });
+      panel(mid,73,mw+rw+8,H-92,"サブを参加させよう");
+      text("Alt Tool からサブを参加させると、ここで戦い方を選べます",mid+15,124,muted);
+      action("Alt Tool を開く",mid+15,151,120,true,()->{page=4;altView=scroll=0;shown=0;input();});
       return;
     }
     String u=s.user;
     if(!u.equals(editingSub)){
-      input();
-      field.setMaxLength(16);
-      editingSub=u;
-      field.setText(Combat.drafts.getOrDefault(u,""));
+      input();field.setMaxLength(16);editingSub=u;field.setText(Combat.drafts.getOrDefault(u,""));
     }
     var f=Combat.live.get(s);
-    var mode=f!=null?f.mode:Combat.mode(u);
-    panel(right,73,rw,H-92,u);
-    pill(Combat.state(s),r+b-188,83,102);
-    action(f==null?"開始":"停止",r+b-78,80,78,true,()->{
-      if(f!=null) Combat.stop(s);
-      else Combat.start(s,mode,Combat.drafts.getOrDefault(u,""));
+    var mode=f==null?Combat.mode(u):f.mode;
+    panel(mid,73,mw,H-92,"モード");
+    String[] hints={"操作中の自分と対戦","名前を入力して対戦","攻撃されたら反撃","本体を追って守る","拠点の周りを巡回"};
+    for(var m:Combat.Mode.values()){
+      int i=m.ordinal(),y=114+i*49+(i>=3?9:0),a=mid+8;
+      boolean pick=mode==m;
+      if(i==3)box(a,y-7,mw-16,1,edge);
+      round(a,y,mw-16,44,6,pick?accent:over(a,y,mw-16,44)?muted:edge);
+      round(a+1,y+1,mw-18,42,5,pick?mix(card,accent,.19):mix(card,raised,.35));
+      modeMark(a+8,y+14,i,pick?accent:muted);
+      title(m.label,a+31,y+8,1);
+      text(hints[i],a+31,y+25,pick?ink:muted);
+      hit(a,y,mw-16,44,()->{
+        if(f!=null){note("停止してからモードを変更");return;}
+        combatTab=0;showLast=false;detailMode(false);
+        put("duelMode."+u,m.name());save();
+      });
+    }
+    panel(right,73,rw,H-92,fit(u,(int)((b-105)*.72)));
+    boolean busy=s==Accounts.active || (s.control!=null && f==null);
+    String caption=f!=null?"停止":busy?(s==Accounts.active?"手動操作中":Combat.state(s)):"開始";
+    if(busy)pill(fit(caption,74),r+b-85,84,85);
+    else action(caption,r+b-85,81,85,true,()->{
+      if(f!=null)Combat.stop(s);else Combat.start(s,mode,Combat.drafts.getOrDefault(u,""));
       note(fit(Combat.last,b));
     });
-    int col=(b-16)/5;
-    for(var m:Combat.Mode.values()){
-      button(m.label,r+(col+4)*m.ordinal(),115,col,m==mode,()->{
-        if(f!=null){note("停止してからモードを変更");return;}
-        combatStats=false;detailMode(false);
-        put("duelMode."+u,m.name());
-        save();
-      });
-    }
-    if(mode.security()) {
+    round(r,114,b,28,5,mix(card,accent,.11));
+    round(r+9,125,6,6,3,f==null?muted:0x63dba9);
+    text(fit(mode+"   /   "+(f==null?busy?caption:"待機中":f.state()+"   "+f.target),b-28),r+21,124,ink);
+    if(mode.security()){
       boolean escort=mode==Combat.Mode.Bodyguard;
-      String line=escort?"護衛する本体   "+Accounts.hostName():"巡回の中心   "+Worksite.xyz(f==null?s.player.getBlockPos():f.patrol.home);
-      text(fit(line,b),r,150,ink);
-      text(escort?"盾を持たせると本体への矢を防ぎます":"開始時のサブの位置を中心に巡回します",r,168,muted);
       String prefix=Patrol.key(u,mode);
-      slider(prefix+"radius",escort?"護衛範囲（ブロック）":"警戒範囲（ブロック）",r,191,b,4,32,escort?8:16);
-      text("プレイヤー",r,231,ink);
-      toggle(prefix+"players",r+b/2-37,228,Patrol.players(u,mode),()->{
-        put(prefix+"players",!Patrol.players(u,mode));save();
-      });
-      text("敵モブ",r+b/2+8,231,ink);
-      toggle(prefix+"mobs",r+b-30,228,Patrol.mobs(u,mode),()->{
-        put(prefix+"mobs",!Patrol.mobs(u,mode));save();
-      });
-      text(escort?"本体を追い、範囲内の敵を攻撃します":"侵入者を攻撃し、範囲を出たら追跡を終了",r,260,muted);
-      text(fit(f==null?"待機中":"現在   "+f.phase+"   "+f.target,b),r,283,ink);
-      box(r,307,b,1,edge);
-      text("信頼ユーザー   "+Trust.names().size()+" 人",r,321,ink);
-      text(fit("*trust add 名前  /  *trust remove 名前",b),r,341,muted);
-      text(fit(String.join(", ",Trust.names()),b),r,361,muted);
-      return;
-    }
-    if(f==null && mode==Combat.Mode.Target) drawField(r,147,b);
-    else {
-      String who=f!=null?f.target:mode==Combat.Mode.Counter?"プレイヤーからの攻撃を待つ":
-          mc().player==null?"未参加":mc().player.getGameProfile().getName();
-      text("対戦相手   /   "+who,r,154,ink);
-    }
-    button("設定",r,179,b/2-3,!combatStats,()->{combatStats=false;detailMode(false);});
-    button("戦績",r+b/2+3,179,b/2-3,combatStats,()->{combatStats=true;detailMode(false);});
-    if(combatStats){
-      text(Combat.totals(u),r,218,ink);
-      var prev=Combat.recent.get(u);
-      if(f!=null && prev!=null) action(showLast?"現在へ":"直近へ",r+b-68,210,68,false,()->showLast=!showLast);
-      var stats=f!=null && (!showLast || prev==null)?f:prev;
-      int y=247;
-      if(stats==null) text("まだ試合記録がありません",r,y,muted);
-      else for(String line:stats.stats()){
-        text(fit(line,b),r,y,ink);
-        y+=21;
+      title(escort?"護衛する本体":"巡回の中心",r,155,1);
+      text(fit(escort?Accounts.hostName():Worksite.xyz(f==null?s.player.getBlockPos():f.patrol.home),b-88),r+87,156,ink);
+      text(escort?"盾を持たせると本体への矢を防ぎます":"開始時の位置から範囲内を巡回します",r,173,muted);
+      slider(prefix+"radius",escort?"護衛範囲（ブロック）":"警戒範囲（ブロック）",r+3,198,b-6,4,32,escort?8:16);
+      title("攻撃対象",r,239,1);
+      for(int i=0;i<2;i++){
+        boolean player=i==0;
+        int a=r+i*(b/2+3),width=b/2-3;
+        String key=prefix+(player?"players":"mobs");
+        boolean on=player?Patrol.players(u,mode):Patrol.mobs(u,mode);
+        round(a,257,width,34,6,mix(card,on?accent:raised,on?.15:.5));
+        text(player?"プレイヤー":"敵モブ",a+8,270,ink);
+        toggle(key,a+width-36,266,on,()->{put(key,!on);save();});
       }
+      box(r,304,b,1,edge);
+      var names=Trust.names();
+      title("信頼ユーザー   "+names.size()+" 人",r,316,1);
+      text("*trust add 名前   /   *trust remove 名前",r,335,muted);
+      detailList(r,354,b,Math.max(names.size(),1),24);
+      if(names.isEmpty())text("未登録",r,358,muted);
+      int i=0;
+      for(String name:names){
+        int y=354+(int)Math.round((i++-detailShown)*24);
+        if(y<330 || y>=clipBottom)continue;
+        text(name,r+3,y+5,ink);
+        int yy=y;
+        round(r+b-55,yy,46,19,4,raised);
+        center("解除",r+b-55,yy+5,46,ink);
+        hit(r+b-55,yy,46,19,()->Trust.command("remove "+name));
+      }
+      unclip();return;
+    }
+    if(mode==Combat.Mode.Target && f==null)drawField(r,151,b);
+    else text(fit(mode==Combat.Mode.Counter?"最後に攻撃してきたプレイヤーに反撃":"対戦相手   "+(f!=null?f.target:mc().player==null?"未参加":mc().player.getGameProfile().getName()),b),r,159,ink);
+    String[] sections={"戦い方","回復","戦績"};
+    for(int j=0;j<3;j++){
+      int tab=j,col=(b-8)/3;
+      button(sections[j],r+j*(col+4),185,col,combatTab==j,()->{combatTab=tab;detailMode(false);});
+    }
+    if(combatTab==2){
+      text(Combat.totals(u),r,226,ink);
+      var prev=Combat.recent.get(u);
+      if(f!=null && prev!=null)action(showLast?"現在へ":"直近へ",r+b-65,218,65,false,()->showLast=!showLast);
+      var stats=f!=null && (!showLast || prev==null)?f:prev;
+      int y=249;
+      if(stats==null)text("まだ試合記録がありません",r,y,muted);
+      else for(String msg:stats.stats()){text(fit(msg,b),r,y,ink);y+=21;}
       return;
     }
-    int top=214, pitch=38;
-    detailList(r,top,b,Combat.options.length,pitch);
-    for(int i=(int)detailShown;i<Combat.options.length;i++){
-      int y=top+(int)Math.round((i-detailShown)*pitch);
-      if(y>=clipBottom) break;
-      int index=i;
-      String k=Combat.key(u,i);
-      if(i<6){
-        round(r,y,b-7,33,5,mix(card,raised,.4));
-        text(Combat.options[i],r+10,y+12,ink);
-        boolean enabled=Combat.value(u,i)>=.5;
-        toggle(k,r+b-46,y+9,enabled,()->{put("v."+k,enabled?0:1);save();});
-      } else slider(k,Combat.options[index],r,y+1,b-9,Combat.min[i],Combat.max[i],Combat.def[i]);
+    int[] opts=combatTab==0?new int[]{0,3,4,5}:new int[]{1,6,8,2,7,9};
+    detailList(r,220,b,opts.length,40);
+    for(int i=(int)detailShown;i<opts.length;i++){
+      int y=220+(int)Math.round((i-detailShown)*40);
+      if(y>=clipBottom)break;
+      int idx=opts[i];
+      String k=Combat.key(u,idx);
+      if(idx<6){
+        round(r,y,b-7,35,5,mix(card,raised,.5));
+        text(Combat.options[idx],r+10,y+13,ink);
+        boolean enabled=Combat.value(u,idx)>=.5;
+        toggle(k,r+b-46,y+10,enabled,()->{put("v."+k,enabled?0:1);save();});
+      }else slider(k,Combat.options[idx],r+5,y+3,b-17,Combat.min[idx],Combat.max[idx],Combat.def[idx]);
     }
     unclip();
   }
@@ -2251,14 +2287,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.8.0", right + rw - 92, 94, 74);
+    pill("v0.8.1", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.8.0 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.8.1 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {

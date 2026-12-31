@@ -43,6 +43,7 @@ public final class Combat {
   }
   static String state(Accounts.Slot s) {
     var f=live.get(s);
+    if(LineUp.running(s)) return "整列中";
     return f==null?(Dance.dancing(s)?"ダンス中":"待機中"):f.state();
   }
   static String totals(String user) {

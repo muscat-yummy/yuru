@@ -176,6 +176,7 @@ public class Y {
             }
           }
           case "*trust" -> Trust.command(arg);
+          case "*line" -> LineUp.command(arg);
           case "*dance" -> Dance.command(arg);
           case "*pvp" -> Combat.command(arg);
           case "*chat" -> Accounts.chat(arg);

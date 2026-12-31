@@ -10,7 +10,7 @@ import net.minecraft.registry.Registries;
 public final class Commands {
   static final String normal =
       "toggle on off active config preset bind unbind mark coords mode money help";
-  static final String advanced = " offline join leave change chat alts bot pvp trust dance";
+  static final String advanced = " offline join leave change chat alts bot pvp trust dance line";
   static List<String> blocks;
 
   static List<String> blocks() {
@@ -62,6 +62,7 @@ public final class Commands {
               if(!Trust.friendly(p.getProfile().getName())) choices.add(p.getProfile().getName());
         }
       }
+      case "line" -> { if(dark) choices.add("stop"); }
       case "dance" -> { if(dark) choices.addAll(List.of("start","stop")); }
       case "pvp" -> {
         if (!dark) break;
