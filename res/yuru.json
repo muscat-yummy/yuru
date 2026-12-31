@@ -10,7 +10,7 @@
     "CameraAccess","FreeView","FreeInput",
     "Welcome",
     "Keys",
-    "Chat",
+    "Chat","LocalSuggestions",
     "Hud",
     "Light",
     "Lens",

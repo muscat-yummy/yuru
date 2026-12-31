@@ -3,17 +3,14 @@ package yuru;
 import static yuru.Y.*;
 
 import java.util.*;
-import net.minecraft.client.gui.DrawContext;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import net.minecraft.registry.Registries;
 
 public final class Commands {
   static final String normal =
       "toggle on off active config preset bind unbind mark coords mode money help";
-  static final String advanced = " offline join leave change chat alts bot pvp";
-  static String last = "";
-  static java.lang.ref.WeakReference<Object> previous = new java.lang.ref.WeakReference<>(null);
-  static int index;
-  static List<String> list = List.of();
+  static final String advanced = " offline join leave change chat alts bot pvp trust dance";
   static List<String> blocks;
 
   static List<String> blocks() {
@@ -52,11 +49,25 @@ public final class Commands {
         while (start < input.length() && input.charAt(start) == ' ') start++;
         for (var m : mods.values()) if (dark || !m.advanced()) choices.add(m.name());
       }
+      case "trust" -> {
+        if(!dark) break;
+        int next=input.indexOf(' ',start);
+        if(next<0) choices.addAll(List.of("add ","remove ","list"));
+        else {
+          String op=input.substring(start,next);
+          start=next+1;
+          if(op.equalsIgnoreCase("remove")) choices.addAll(Trust.names());
+          if(op.equalsIgnoreCase("add") && mc().getNetworkHandler()!=null)
+            for(var p:mc().getNetworkHandler().getPlayerList())
+              if(!Trust.friendly(p.getProfile().getName())) choices.add(p.getProfile().getName());
+        }
+      }
+      case "dance" -> { if(dark) choices.addAll(List.of("start","stop")); }
       case "pvp" -> {
         if (!dark) break;
         int next=input.indexOf(' ',start);
         if (next<0) {
-          choices.addAll(List.of("duel ","guard ","stop ","stats ","status "));
+          choices.addAll(List.of("duel ","guard ","bodyguard ","alsok ","stop ","stats ","status "));
           if (mc().world!=null)
             for (var p:mc().world.getPlayers()) choices.add(p.getGameProfile().getName()+" ");
           for (var s:Combat.subs())
@@ -131,43 +142,18 @@ public final class Commands {
         .toList();
   }
 
-  public static boolean suggest(
-      net.minecraft.client.gui.screen.ChatScreen screen, DrawContext g, int key, boolean shift) {
-    for (var child : screen.children())
-      if (child instanceof net.minecraft.client.gui.widget.TextFieldWidget field) {
-        String in = field.getText();
-        if (!in.startsWith("*") || field.getCursor() != in.length()) return false;
-        if (previous.get() != field || !last.equals(in)) {
-          previous = new java.lang.ref.WeakReference<>(field);
-          last = in;
-          list = complete(in);
-          index = 0;
-        }
-        if (list.isEmpty()) return false;
-        if (key == 258 && !shift) {
-          field.setText(list.get(index));
-          return true;
-        }
-        if (key == 265 || key == 264 || key == 258) {
-          index = Math.floorMod(index + (key == 265 || shift ? -1 : 1), list.size());
-          return true;
-        }
-        if (g != null) {
-          int first = index / 5 * 5;
-          for (int i = first; i < Math.min(first + 5, list.size()); i++) {
-            int y = screen.height - 29 - (Math.min(first + 5, list.size()) - 1 - i) * 12;
-            String label = list.get(i) + (i == index ? "   [Tab]" : "");
-            g.fill(
-                3,
-                y - 2,
-                Math.min(screen.width - 3, 12 + mc().textRenderer.getWidth(label)),
-                y + 10,
-                i == index ? 0xf036506e : 0xdf121921);
-            g.drawTextWithShadow(mc().textRenderer, label, 6, y, i == index ? 0xbde2ff : 0xffffff);
-          }
-        }
-      }
-    return false;
+  public static Suggestions suggestions(String text,int cursor) {
+    String input=text.substring(0,cursor);
+    var matches=complete(input);
+    int start=Math.max(input.lastIndexOf(' '),input.lastIndexOf(','))+1;
+    while(start>0) {
+      String prefix=input.substring(0,start);
+      if(matches.stream().allMatch(x->x.startsWith(prefix))) break;
+      start=input.lastIndexOf(' ',start-2)+1;
+    }
+    var builder=new SuggestionsBuilder(input,start);
+    for(String match:matches) builder.suggest(match.substring(start));
+    return builder.build();
   }
 
   static String active() {

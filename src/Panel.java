@@ -1445,13 +1445,37 @@ public class Panel extends Screen {
       else Combat.start(s,mode,Combat.drafts.getOrDefault(u,""));
       note(fit(Combat.last,b));
     });
-    int col=(b-10)/3;
+    int col=(b-16)/5;
     for(var m:Combat.Mode.values()){
-      button(m.label,r+(col+5)*m.ordinal(),115,col,m==mode,()->{
+      button(m.label,r+(col+4)*m.ordinal(),115,col,m==mode,()->{
         if(f!=null){note("停止してからモードを変更");return;}
+        combatStats=false;detailMode(false);
         put("duelMode."+u,m.name());
         save();
       });
+    }
+    if(mode.security()) {
+      boolean escort=mode==Combat.Mode.Bodyguard;
+      String line=escort?"護衛する本体   "+Accounts.hostName():"巡回の中心   "+Worksite.xyz(f==null?s.player.getBlockPos():f.patrol.home);
+      text(fit(line,b),r,150,ink);
+      text(escort?"盾を持たせると本体への矢を防ぎます":"開始時のサブの位置を中心に巡回します",r,168,muted);
+      String prefix=Patrol.key(u,mode);
+      slider(prefix+"radius",escort?"護衛範囲（ブロック）":"警戒範囲（ブロック）",r,191,b,4,32,escort?8:16);
+      text("プレイヤー",r,231,ink);
+      toggle(prefix+"players",r+b/2-37,228,Patrol.players(u,mode),()->{
+        put(prefix+"players",!Patrol.players(u,mode));save();
+      });
+      text("敵モブ",r+b/2+8,231,ink);
+      toggle(prefix+"mobs",r+b-30,228,Patrol.mobs(u,mode),()->{
+        put(prefix+"mobs",!Patrol.mobs(u,mode));save();
+      });
+      text(escort?"本体を追い、範囲内の敵を攻撃します":"侵入者を攻撃し、範囲を出たら追跡を終了",r,260,muted);
+      text(fit(f==null?"待機中":"現在   "+f.phase+"   "+f.target,b),r,283,ink);
+      box(r,307,b,1,edge);
+      text("信頼ユーザー   "+Trust.names().size()+" 人",r,321,ink);
+      text(fit("*trust add 名前  /  *trust remove 名前",b),r,341,muted);
+      text(fit(String.join(", ",Trust.names()),b),r,361,muted);
+      return;
     }
     if(f==null && mode==Combat.Mode.Target) drawField(r,147,b);
     else {
@@ -2227,14 +2251,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.7.6", right + rw - 92, 94, 74);
+    pill("v0.8.0", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.7.6 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.8.0 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {

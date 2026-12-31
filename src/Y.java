@@ -175,6 +175,8 @@ public class Y {
               say(m.name + (on(m.name) ? " ON" : " OFF"));
             }
           }
+          case "*trust" -> Trust.command(arg);
+          case "*dance" -> Dance.command(arg);
           case "*pvp" -> Combat.command(arg);
           case "*chat" -> Accounts.chat(arg);
           case "*config" -> Profiles.command(arg);

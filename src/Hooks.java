@@ -68,17 +68,6 @@ abstract class Keys {
 
 @Mixin(ChatScreen.class)
 abstract class Chat {
-  @Inject(method = "method_25394", at = @At("TAIL"))
-  private void suggest(DrawContext g, int x, int y, float t, CallbackInfo ci) {
-    Commands.suggest((ChatScreen) (Object) this, g, 0, false);
-  }
-
-  @Inject(method = "method_25404", at = @At("HEAD"), cancellable = true)
-  private void complete(int key, int scan, int mods, CallbackInfoReturnable<Boolean> ci) {
-    if (Commands.suggest((ChatScreen) (Object) this, null, key, (mods & 1) != 0))
-      ci.setReturnValue(true);
-  }
-
   @Inject(method = "method_44056", at = @At("HEAD"), cancellable = true)
   private void send(String msg, boolean history, CallbackInfoReturnable<Boolean> ci) {
     if (msg.stripLeading().startsWith("*")) {

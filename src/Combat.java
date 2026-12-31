@@ -8,7 +8,9 @@ import net.minecraft.network.packet.s2c.play.EntityDamageS2CPacket;
 
 public final class Combat {
   enum Mode {
-    Duel("自分と対戦"), Target("相手を指定"), Counter("自動反撃");
+    Duel("自分と対戦"), Target("相手を指定"), Counter("自動反撃"),
+    Bodyguard("ボディーガード"), Alsok("ALSOK");
+    boolean security(){return this==Bodyguard || this==Alsok;}
     final String label;
     Mode(String label) { this.label = label; }
     public String toString() { return label; }
@@ -41,7 +43,7 @@ public final class Combat {
   }
   static String state(Accounts.Slot s) {
     var f=live.get(s);
-    return f==null?"待機中":f.state();
+    return f==null?(Dance.dancing(s)?"ダンス中":"待機中"):f.state();
   }
   static String totals(String user) {
     int w=(int)num("wins."+user,0),l=(int)num("losses."+user,0);
@@ -66,7 +68,9 @@ public final class Combat {
     if (p.isSpectator()) return report(prefix+"観戦中です");
     if (DuelGear.find(p,0)<0 && DuelGear.find(p,1)<0) return report(prefix+"剣か斧が必要です");
     PlayerEntity enemy=null;
-    if (mode!=Mode.Counter) {
+    if(mode==Mode.Bodyguard && (Accounts.root==null || !Accounts.root.ready()
+        || Accounts.root.world.getRegistryKey()!=s.world.getRegistryKey())) return report(prefix+"本体と同じ場所で開始");
+    if (mode!=Mode.Counter && !mode.security()) {
       if (mode==Mode.Duel) {
         if (mc().player!=null) enemy=s.world.getPlayerByUuid(mc().player.getUuid());
       } else {
@@ -98,7 +102,7 @@ public final class Combat {
     f.reason=reason;
     recent.put(s.user,f);
     f.detach();
-    if (reason.equals("相手死亡") || reason.equals("サブ死亡")) {
+    if (!f.mode.security() && (reason.equals("相手死亡") || reason.equals("サブ死亡"))) {
       String k=(reason.equals("相手死亡")?"wins.":"losses.")+s.user;
       put("v."+k,(int)num(k,0)+1);
       save();
@@ -140,7 +144,7 @@ public final class Combat {
     if (!dark) { say("Combat は Advanced で使用できます"); return; }
     String[] a=args.strip().split("\\s+");
     if (args.isBlank() || a.length>2) {
-      say("*pvp <名前 | duel | guard | stop | stats | status> [サブ名]   /   *pvp stop all");
+      say("*pvp <名前 | duel | guard | bodyguard | alsok | stop | stats | status> [サブ名]   /   *pvp stop all");
       return;
     }
     String op=a[0].toLowerCase(Locale.ROOT);
@@ -156,6 +160,8 @@ public final class Combat {
     if (!Addons.ready(s)) { say("参加中のサブを指定  *pvp "+a[0]+" サブ名"); return; }
     var f=live.get(s);
     switch(op) {
+      case "bodyguard" -> start(s,Mode.Bodyguard,"");
+      case "alsok" -> start(s,Mode.Alsok,"");
       case "guard" -> start(s,Mode.Counter,"");
       case "duel" -> start(s,Mode.Duel,"");
       case "stop" -> stop(s);

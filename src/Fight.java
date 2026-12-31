@@ -18,6 +18,7 @@ final class Fight {
   Accounts.Slot slot;
   final String user;
   final Mode mode;
+  final Patrol patrol;
   final DuelGear gear = new DuelGear();
   Footwork brain=new Footwork();
   UUID id;
@@ -32,7 +33,8 @@ final class Fight {
     slot=s;
     user=s.user;
     this.mode=mode;
-    t=mode==Mode.Counter?0:-100;
+    patrol=mode.security()?new Patrol(s,mode):null;
+    t=mode==Mode.Counter || mode.security()?0:-100;
     prevSelf=hp(s.player);
     phase="警戒中";
     if (enemy!=null) lock(enemy);
@@ -88,6 +90,7 @@ final class Fight {
     var b=slot.player;
     t++;
     if (b.isSpectator()) { Controls.clear(slot,"サブが観戦モード"); return; }
+    if(patrol!=null){patrol.step(this,c);return;}
     var e=id==null?null:slot.world.getPlayerByUuid(id);
     account(b,e);
     String end=null;
