@@ -21,6 +21,13 @@ public final class VerifyMine implements PreLaunchEntrypoint {
         throw new AssertionError("LocalSuggestions");
       for(String name : new String[]{"Patrol","Dance","Trust"})
         Class.forName("yuru."+name,false,getClass().getClassLoader()).getDeclaredMethods();
+      var suffix = Class.forName("yuru.LineUp",false,getClass().getClassLoader())
+          .getDeclaredMethod("number",String.class);
+      suffix.setAccessible(true);
+      long[] ids = {2,1,4,5,3,10,9};
+      for(long id:ids)
+        if((long)suffix.invoke(null,"_zundamon"+id)!=id) throw new AssertionError("LineUp "+id);
+      if((long)suffix.invoke(null,"Steve")!=Long.MAX_VALUE) throw new AssertionError("LineUp fallback");
       Class<?> job = Class.forName("yuru.Excavation",false,getClass().getClassLoader());
       if (job.getDeclaredMethods().length==0) throw new AssertionError("Excavation");
       System.out.println("Verified transformed MineProcess on Java " + Runtime.version());

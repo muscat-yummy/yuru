@@ -7,6 +7,12 @@ import yuru.api.YuruAddon.Control;
 
 final class LineUp {
   static final int SPACING=2;
+  static long number(String name){
+    int end=name.length(), i=end;
+    while(i>0 && name.charAt(i-1)>='0' && name.charAt(i-1)<='9') i--;
+    // Minecraft names contain at most 16 characters.
+    return i==end ? Long.MAX_VALUE : Long.parseLong(name.substring(i));
+  }
   static boolean running(Accounts.Slot s){return s.control!=null && s.control.source.equals("Line");}
   static boolean idle(Accounts.Slot s){
     return s!=Accounts.active && s.control==null && !s.player.isSpectator() && s.player.isAlive()
@@ -55,7 +61,8 @@ final class LineUp {
     var front=host.player.getHorizontalFacing();
     var side=front.rotateYClockwise();
     var team=all.stream().filter(s->s.world.getRegistryKey()==host.world.getRegistryKey() && idle(s))
-        .sorted(Comparator.comparingDouble(s->s.player.getX()*side.getOffsetX()+s.player.getZ()*side.getOffsetZ())).toList();
+        .sorted(Comparator.comparingLong((Accounts.Slot s)->number(s.user))
+            .thenComparing(s->s.user,String.CASE_INSENSITIVE_ORDER)).toList();
     if(team.isEmpty()){say("待機中のサブがいません");return;}
     var routes=team.stream().map(LineUp::paths).toList();
     int n=team.size();
@@ -85,6 +92,27 @@ final class LineUp {
             p=prev;
           }
           if(line.steps.size()>1)line.steps.removeFirst();
+          // A second *line can swap two players already standing on the row.
+          // Route opposite directions along separate strips when the ground allows.
+          var from=member.player.getBlockPos();
+          var target=start.offset(side,SPACING*i);
+          int dx=target.getX()-from.getX(),dz=target.getZ()-from.getZ();
+          int across=dx*side.getOffsetX()+dz*side.getOffsetZ();
+          if(n>1 && across!=0 && Math.abs(across)==Math.abs(dx)+Math.abs(dz)
+              && from.getY()==target.getY()){
+            int sign=Integer.signum(across);
+            var lane=new ArrayDeque<BlockPos>();
+            for(int j=0;j<=Math.abs(across);j++){
+              var q=from.offset(front,sign).offset(side,j*sign);
+              if(!ground(member,q)){lane.clear();break;}
+              lane.addLast(q);
+            }
+            if(!lane.isEmpty()){
+              line.steps.clear();
+              line.steps.addAll(lane);
+              line.steps.addLast(target);
+            }
+          }
           Controls.start(member,"Line",c->line.walk(member,c,host));
         }
         say(n+" 人で整列  /  "+SPACING+" ブロック間隔");return;
