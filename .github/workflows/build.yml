@@ -57,24 +57,3 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
-
-  publish:
-    if: github.event_name == 'push' && github.event.before == 'dea1429b00c9e1bd35fe3dddebe28e5ba16df7dd'
-    needs: build
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Yuru-Client-Fabric-1.20.4
-      - env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          jar=Yuru-0.8.0-1.20.4.jar
-          sha256sum "$jar" | cmp - checksums.txt
-          gh release create v0.8.0 "$jar" checksums.txt --target "$GITHUB_SHA" --title "Yuru Client 0.8.0" --notes 'Fabric 1.20.4。ボディーガード、ALSOK、信頼リスト、ダンス、Minecraft 標準のチャット候補に対応。' --latest
-          gh release download v0.8.0 -p "$jar" -D verify
-          cmp "$jar" "verify/$jar"

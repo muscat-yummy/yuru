@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/muscat-yummy/yuru/releases/download/v0.7.6/Yuru-0.7.6-1.20.4.jar"><strong>Download v0.7.6 (.jar)</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/muscat-yummy/yuru/releases/download/v0.8.0/Yuru-0.8.0-1.20.4.jar"><strong>Download v0.8.0 (.jar)</strong></a> &nbsp;·&nbsp;
   <a href="https://github.com/muscat-yummy/yuru/releases">Releases</a> &nbsp;·&nbsp;
   <a href="docs/guide.md">使い方</a> &nbsp;·&nbsp;
   <a href="https://github.com/muscat-yummy/yuru/issues">Issues</a>
@@ -37,13 +37,17 @@ Java 17 以上が必要です。Fabric API は不要です。Baritone は同梱�
 - **Configs** で設定に名前を付けて JSON で共有できます。受け取ったファイルは Configs にドロップして内容を確認できます。
 - **Alt Tool** で Microsoft にログインするかオフライン名を保存し、「参加」を押すと同じワールドに接続します。「操作」で切り替え、<kbd>F8</kbd> でTab順に巡回します。逆順は Shift＋F8 です。
 - **[Baritone](docs/guide.md#baritone)** で複数の鉱石をまとめて採掘し、サブから本体へ回収できます。範囲の掘削・設置と設計図の建築は、ワールドに表示した枠を確認してから開始します。
-- チャットで `*` を入力するとコマンド候補が開きます。<kbd>↑</kbd> <kbd>↓</kbd> で選んで <kbd>Tab</kbd> で補完します。
+- チャットで `*` を入力するとMinecraft 標準の候補欄が開きます。<kbd>↑</kbd> <kbd>↓</kbd> で選んで <kbd>Tab</kbd> で補完します。
 
 [モジュールとコマンドのガイド](docs/guide.md) · [Alt Tool の使い方](docs/guide.md#alt-tool)
 
 ## Combat
 
 Advanced の **Alt Tool** でサブを参加させ、**Combat** で名前を選びます。Duel は操作中のキャラと対戦、Target は名前で相手を指定、Counter は攻撃されたときに反撃します。
+
+「ボディーガード」は本体を追い、「ALSOK」はサブの開始地点を巡回します。攻撃対象と半径はサブごとに選べます。仲間は `*trust add 名前` で両方の対象から外せます。
+
+`*dance` で待機中のサブが人数に合わせて踊ります。もう一度入力すると停止します。
 
 Panda Duel を使っていた場合は起動前に旧 `panda_duel-*.jar` を外してください。[操作方法とコマンド](docs/guide.md#combat)
 
