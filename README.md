@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/muscat-yummy/yuru/releases/download/v0.8.2/Yuru-0.8.2-1.20.4.jar"><strong>Download v0.8.2 (.jar)</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/muscat-yummy/yuru/releases/download/v0.8.3/Yuru-0.8.3-1.20.4.jar"><strong>Download v0.8.3 (.jar)</strong></a> &nbsp;·&nbsp;
   <a href="https://github.com/muscat-yummy/yuru/releases">Releases</a> &nbsp;·&nbsp;
   <a href="docs/guide.md">使い方</a> &nbsp;·&nbsp;
   <a href="https://github.com/muscat-yummy/yuru/issues">Issues</a>

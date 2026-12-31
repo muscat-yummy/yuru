@@ -57,24 +57,3 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
-
-  publish:
-    if: github.event_name == 'push' && github.event.before == 'f9312c9865a2081520f32e7830dde14a39db28f9'
-    needs: build
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Yuru-Client-Fabric-1.20.4
-      - env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          jar=Yuru-0.8.3-1.20.4.jar
-          sha256sum "$jar" | cmp - checksums.txt
-          gh release create v0.8.3 "$jar" checksums.txt --target "$GITHUB_SHA" --title "Yuru Client 0.8.3" --notes 'ダンスの向きと横移動を統一。立ち位置順に隊列を広げ、中央から左右へジャンプします。' --latest
-          gh release download v0.8.3 -p "$jar" -D verify
-          cmp "$jar" "verify/$jar"
