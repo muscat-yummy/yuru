@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/muscat-yummy/yuru/releases/download/v0.8.0/Yuru-0.8.0-1.20.4.jar"><strong>Download v0.8.0 (.jar)</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/muscat-yummy/yuru/releases/download/v0.8.1/Yuru-0.8.1-1.20.4.jar"><strong>Download v0.8.1 (.jar)</strong></a> &nbsp;·&nbsp;
   <a href="https://github.com/muscat-yummy/yuru/releases">Releases</a> &nbsp;·&nbsp;
   <a href="docs/guide.md">使い方</a> &nbsp;·&nbsp;
   <a href="https://github.com/muscat-yummy/yuru/issues">Issues</a>
@@ -43,11 +43,11 @@ Java 17 以上が必要です。Fabric API は不要です。Baritone は同梱�
 
 ## Combat
 
-Advanced の **Alt Tool** でサブを参加させ、**Combat** で名前を選びます。Duel は操作中のキャラと対戦、Target は名前で相手を指定、Counter は攻撃されたときに反撃します。
+Advanced の **Alt Tool** でサブを参加させ、**Combat** の左でサブ、中央でモードを選び、右で設定と開始・停止を操作します。Duel は操作中のキャラと対戦、Target は名前で相手を指定、Counter は攻撃されたときに反撃します。
 
 「ボディーガード」は本体を追い、「ALSOK」はサブの開始地点を巡回します。攻撃対象と半径はサブごとに選べます。仲間は `*trust add 名前` で両方の対象から外せます。
 
-`*dance` で待機中のサブが人数に合わせて踊ります。もう一度入力すると停止します。
+`*line` で待機中のサブが本体の正面に4ブロック間隔で並びます。整列したら `*dance` で人数に合わせたステップやターンを楽しめます。もう一度 `*dance` で停止します。
 
 Panda Duel を使っていた場合は起動前に旧 `panda_duel-*.jar` を外してください。[操作方法とコマンド](docs/guide.md#combat)
 
