@@ -92,6 +92,7 @@ final class Bedrock {
   volatile boolean closed;
   boolean ready;
   Future<?> pending;
+  final BedrockSlot sim=new BedrockSlot(this);
   Bedrock(String user){this.user=user;}
   static void join(String user){
     if(!dark || connections.containsKey(user))return;
@@ -130,6 +131,8 @@ final class Bedrock {
       link=(AutoCloseable)cl.getConstructors()[0].newInstance(profile.getDisplayName(),profile.getXuid(),
           profile.getToken(),auth.getSessionKeyPair(),callback);
       if(closed){link.close();return;}
+      Consumer<Object[]> events=data->mc().execute(()->{if(!closed)sim.receive(data);});
+      cl.getMethod("events",Consumer.class).invoke(link,events);
       cl.getMethod("start",String.class,int.class,String.class)
         .invoke(link,endpoint.getAddress(),endpoint.getPort(),auth.getDeviceId().toString());
     }catch(Exception | LinkageError e){
@@ -148,7 +151,7 @@ final class Bedrock {
     catch(RuntimeException e){Alt.report("送信できません");return false;}
   }
   void stop(String reason){
-    closed=true;connections.remove(user,this);
+    closed=true;if(!Accounts.closing)sim.detach();connections.remove(user,this);
     if(pending!=null)pending.cancel(true);
     try{if(link!=null)link.close();}catch(Exception ignored){}
     if(!reason.isBlank())Alt.report(user+"  "+reason);

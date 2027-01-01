@@ -69,7 +69,7 @@ final class Controls {
       c.sprinting = frame.sprint;
       mc().world.tickEntities();
     } finally {
-      c.actor.input = original;
+      try {if(s.bedrock!=null)s.bedrock.frame();} finally {c.actor.input = original;}
     }
   }
 

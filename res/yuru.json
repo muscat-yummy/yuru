@@ -22,7 +22,7 @@
     "AccountAccess",
     "OwnerDispatch",
     "OwnerClose",
-    "OwnerClient",
+    "OwnerClient","BedrockWorldAccess",
     "IdleKeys",
     "IdleRenderer",
     "IdleSounds",

@@ -19,7 +19,7 @@ public final class VerifyMine implements PreLaunchEntrypoint {
       Class<?> chat = Class.forName("net.minecraft.class_4717",false,getClass().getClassLoader());
       if(Arrays.stream(chat.getDeclaredMethods()).noneMatch(m->m.getName().contains("yuruLocalRefresh")))
         throw new AssertionError("LocalSuggestions");
-      for(String name : new String[]{"Patrol","Dance","Trust"})
+      for(String name : new String[]{"Patrol","Dance","Trust","BedrockSlot$Actions","BedrockSlot$Link"})
         Class.forName("yuru."+name,false,getClass().getClassLoader()).getDeclaredMethods();
       var suffix = Class.forName("yuru.LineUp",false,getClass().getClassLoader())
           .getDeclaredMethod("number",String.class);

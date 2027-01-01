@@ -1578,12 +1578,12 @@ public class Panel extends Screen {
           x, y, w - 7, 40, 5, chosen.equals(name) ? mix(card, accent, .18) : mix(card, raised, .4));
       title(name, x + 8, y + 6, 1);
       text(
-          (bedrock?"Bedrock  ":ms ? "Microsoft  " : "") + (online ? "参加中" : slot != null || be!=null ? "接続中" : "未参加"),
+          (bedrock?"Bedrock  ":ms ? "Microsoft  " : "") + (online ? (bedrock && slot==null?"参加中・同期待ち":"参加中") : slot != null || be!=null ? "接続中" : "未参加"),
           x + 8,
           y + 23,
           online ? accent : muted);
       int u = x + w - 156;
-      if(bedrock && be!=null){
+      if(bedrock && be!=null && (slot==null || !slot.ready())){
         if(be.ready)action("チャット",u+19,y+8,66,true,()->{chosen=name;view(2);});
         action(be.ready?"退出":"中止",u+90,y+8,53,false,()->be.stop("退出"));
       }else if (external) {
@@ -1714,7 +1714,7 @@ public class Panel extends Screen {
       drawField(r,299,b-56);
       action("保存",r+b-50,299,50,true,()->Bedrock.saveAddress(field.getText().strip()));
       text("26.50  /  RakNet  /  UDP",r,335,ink);
-      text("参加・チャット対応。操作切替は対象外",r,356,muted);
+      text("本体の近くで同期後、F8 で操作",r,356,muted);
       return;
     }
     panel(right, 262, rw, 126, "接続オプション");
@@ -2306,14 +2306,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.8.5-beta.1", right + rw - 92, 94, 74);
+    pill("v0.8.5-beta.2", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.8.5-beta.1 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.8.5-beta.2 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {

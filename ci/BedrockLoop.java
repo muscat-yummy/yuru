@@ -34,7 +34,7 @@ public class BedrockLoop {
           protected void initSession(BedrockServerSession s){
             s.setCodec(Bedrock_v2193.CODEC);
             s.setPacketHandler(new BedrockPacketHandler(){
-              boolean init,chat,idle;
+              boolean init,chat,idle,dig,swing,attack;
               public PacketSignal handlePacket(BedrockPacket p){
                 System.out.println("Loopback "+p.getPacketType());
                 try{
@@ -60,8 +60,12 @@ public class BedrockLoop {
                     s.sendPacket(spawn);
                   }else if(p instanceof SetLocalPlayerAsInitializedPacket a)init=a.getRuntimeEntityId()==42;
                   else if(p instanceof TextPacket t)chat=t.getMessage().toString().equals("hello");
-                  else if(p instanceof PlayerAuthInputPacket a)idle=a.getTick()>0;
-                  if(init && chat && idle)ok.complete(null);
+                  else if(p instanceof PlayerAuthInputPacket a){
+                    idle|=a.getTick()>0 && a.getPosition().getX()==0.5f && a.getMotion().getY()==1;
+                    dig|=!a.getPlayerActions().isEmpty();
+                  }else if(p instanceof AnimatePacket)swing=true;
+                  else if(p instanceof InventoryTransactionPacket a)attack=a.getRuntimeEntityId()==99 && a.getActionType()==1;
+                  if(init && chat && idle && dig && swing && attack)ok.complete(null);
                 }catch(Throwable t){joined.completeExceptionally(t);ok.completeExceptionally(t);}
                 return PacketSignal.HANDLED;
               }
@@ -69,7 +73,15 @@ public class BedrockLoop {
           }
         }).bind("127.0.0.1",0).sync().channel();
       wire.start("127.0.0.1",((InetSocketAddress)ch.localAddress()).getPort(),java.util.UUID.randomUUID().toString());
-      joined.get(14,TimeUnit.SECONDS);wire.accept("hello");ok.get(6,TimeUnit.SECONDS);
+      joined.get(14,TimeUnit.SECONDS);wire.accept("hello");
+      var fake=new AddPlayerPacket();fake.setUniqueEntityId(99);fake.setRuntimeEntityId(99);
+      fake.setPosition(Vector3f.from(1,65,0));fake.setUsername("Other");fake.setUuid(java.util.UUID.randomUUID());
+      wire.handlePacket(fake);
+      wire.accept("frame",new Object[]{0,new double[]{0.5,65,0,90,0,0,1,1,0,0,0,0,0,-1,0,0,1,0}});
+      wire.accept("swing",new Object[]{});
+      wire.accept("dig",new Object[]{"START_BREAK",1,63,0,1});
+      wire.accept("attack",new Object[]{99L,new long[0],1d,65d,0d});
+      ok.get(6,TimeUnit.SECONDS);
       System.out.println("Bedrock UDP loopback OK");
     }finally{wire.close();group.shutdownGracefully(0,1,TimeUnit.SECONDS);}
   }

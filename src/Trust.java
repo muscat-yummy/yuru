@@ -11,7 +11,8 @@ final class Trust {
     return result;
   }
   static boolean friendly(String name) {
-    return name.equalsIgnoreCase(Accounts.hostName()) || Accounts.slots.containsKey(name) || names().contains(name);
+    return name.equalsIgnoreCase(Accounts.hostName()) || Accounts.slots.containsKey(name) || names().contains(name)
+        || Bedrock.connections.values().stream().anyMatch(be->name.equalsIgnoreCase(be.sim.mirrorName));
   }
   static void command(String arg) {
     String[] a=arg.strip().split("\\s+");

@@ -120,7 +120,7 @@ public final class Combat {
   public static void damage(Object handler,EntityDamageS2CPacket packet) {
     for (var f:live.values()) {
       var p=f.slot.player;
-      if (p==null || p.networkHandler!=handler) continue;
+      if (p==null || p.networkHandler!=handler && !(Accounts.root!=null && Accounts.root.player!=null && Accounts.root.player.networkHandler==handler && Bedrock.connections.values().stream().anyMatch(be->be.sim.slot!=null && be.sim.slot.player==p))) continue;
       var world=p.getWorld();
       var cause=world.getEntityById(packet.sourceCauseId());
       if (!(cause instanceof PlayerEntity) &&

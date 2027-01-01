@@ -44,6 +44,7 @@ public final class Accounts {
 
   static class Slot {
     Controls control;
+    BedrockSlot bedrock;
     final Set<String> haulBlocks=new HashSet<>();
     int pickSlot=-1;
     final Session session;
@@ -485,6 +486,7 @@ public final class Accounts {
       }
       return;
     }
+    BedrockSlot.tickAll();
     for (Slot s : List.copyOf(slots.values())) {
       if (s == root && s == active) continue;
       if (s != root) {
@@ -544,7 +546,7 @@ public final class Accounts {
     String user = a[0];
     var be=Bedrock.connections.get(user);
     if(be!=null && action.equals("*leave")){be.stop("退出");return true;}
-    if(be!=null && (action.equals("*change") || action.equals("*bot"))){Alt.report("Bedrock は参加とチャットに対応");return true;}
+    if(be!=null && be.sim.slot==null && (action.equals("*change") || action.equals("*bot"))){Alt.report("本体の近くで同期後に操作可能");return true;}
     if (action.equals("*alts")) {
       var allNames = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
       allNames.addAll(saved());

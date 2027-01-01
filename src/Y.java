@@ -317,6 +317,7 @@ public class Y {
 
   public static void tick() {
     Accounts.tick();
+    for(var s:Accounts.slots.values())if(s.bedrock!=null && s.control==null)s.bedrock.frame();
     Worksite.checkWorld();
     if(dark && mc().world!=null) Worksite.init();
     if(dark && Accounts.root!=null && flag("work.rule.11")) Delivery.autoCollect();
