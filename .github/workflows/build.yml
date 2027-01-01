@@ -61,24 +61,3 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
-
-  preview:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/bedrock-alt' && github.event.before == '09de387b254a1543e6a7ac0d450ea5a5496e7122'
-    needs: build
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Yuru-Client-Fabric-1.20.4
-      - env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          jar=Yuru-0.8.5-beta.3-1.20.4.jar
-          sha256sum "$jar" | cmp - checksums.txt
-          gh release create v0.8.5-beta.3 "$jar" checksums.txt --target "$GITHUB_SHA" --prerelease --title 'Yuru 0.8.5-beta.3 · 回収の継続' --notes 'Java サブの回収を F8 切替後も継続。120秒制限を解除し、経路再探索と待機理由の表示を追加。Bedrock サブの受け渡しは未対応。'
-          gh release download v0.8.5-beta.3 -p "$jar" -D verify
-          cmp "$jar" "verify/$jar"
