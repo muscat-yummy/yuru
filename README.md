@@ -1,3 +1,6 @@
+> **Bedrock 試験版**　[0.8.5-beta.1 をダウンロード](https://github.com/muscat-yummy/yuru/releases/download/v0.8.5-beta.1/Yuru-0.8.5-beta.1-1.20.4.jar) · [接続条件と使い方](docs/bedrock.md)  
+> Alt Tool で Bedrock 26.50 / RakNet の接続を試せるブランチ。以下の通常版リンクは安定版用。
+
 <p align="center">
   <img src="res/assets/yuru/icon.png" width="112" alt="Yuru Client">
 </p>

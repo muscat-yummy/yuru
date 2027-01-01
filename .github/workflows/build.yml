@@ -7,7 +7,6 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.event.before != '709c92be0dcce34495e469c6bd97737624329195'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -62,27 +61,3 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
-
-  preview:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/bedrock-alt' && github.event.before == '709c92be0dcce34495e469c6bd97737624329195'
-    permissions:
-      actions: read
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 53075257653
-          name: Yuru-Client-Fabric-1.20.4
-      - env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          jar=Yuru-0.8.5-beta.1-1.20.4.jar
-          echo "c9ee2b618032ce489870b6582e3b009676f27fa29517535eac4c145b08d77119  $jar" | sha256sum -c -
-          sha256sum "$jar" | cmp - checksums.txt
-          gh release create v0.8.5-beta.1 "$jar" checksums.txt --target "$GITHUB_SHA" --prerelease --title 'Yuru 0.8.5-beta.1 · Bedrock Alt' --notes 'Fabric 1.20.4。Alt Tool → Bedrock。Bedrock 26.50 / RakNet 対応サーバーでの参加・退出・チャット用試験版。NetherNet 専用、必須パック、F8 操作、Baritone は未対応。ローカル UDP 通信試験済み。実アカウントと外部 Geyser 環境は未検証。[使い方](https://github.com/muscat-yummy/yuru/blob/feature/bedrock-alt/docs/bedrock.md)'
-          gh release download v0.8.5-beta.1 -p "$jar" -D verify
-          cmp "$jar" "verify/$jar"
