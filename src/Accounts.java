@@ -419,6 +419,7 @@ public final class Accounts {
   }
 
   static void release(Slot slot) {
+    Delivery.jobs.remove(slot);
     Mining.release(slot);
     Controls.clear(slot,slot.failure==null?"サブ切断":"内部エラー");
     if (Combat.chosen==slot) Combat.chosen=null;

@@ -20,7 +20,8 @@ final class Jobs {
     if (mc().player == null) return "未接続";
     try {
       IBaritone b = BaritoneAPI.getProvider().getPrimaryBaritone();
-      if (Delivery.jobs.containsKey(Accounts.current)) return "回収中";
+      var delivery=Delivery.jobs.get(Accounts.current);
+      if(delivery!=null)return paused?"回収・一時停止":delivery.status;
       if (paused) return "一時停止";
       var dig=Excavation.get(b);
       if(dig!=null && dig.isActive()) return dig.displayName0();
@@ -44,12 +45,13 @@ final class Jobs {
     String cmd = input.strip().replaceFirst("^#", "").strip();
     if (cmd.isEmpty() || cmd.equalsIgnoreCase("status")) return state();
     if (cmd.length() > 500 || cmd.contains("\n") || cmd.contains("\r")) return "入力エラー";
-    Delivery.cancel(Accounts.current);
+
     try {
       var b = BaritoneAPI.getProvider().getPrimaryBaritone();
       var manager = b.getCommandManager();
       String key = cmd.split(" ", 2)[0].toLowerCase(Locale.ROOT);
       if (key.equals("stop") || key.equals("cancel")) {
+        Delivery.cancel(Accounts.current);
         if (paused) manager.execute("resume");
         paused = false;
         Mining.release(Accounts.current);
@@ -58,6 +60,7 @@ final class Jobs {
       }
       if (key.equals("mine") && cmd.indexOf(' ') == -1) return "mine の後に鉱石名を指定";
       if (manager.getCommand(key) == null) return "不明なコマンド " + key;
+      if (!key.equals("pause") && !key.equals("resume")) Delivery.cancel(Accounts.current);
       if (!manager.execute(cmd)) return "受付失敗 " + key;
       if (key.equals("mine")) DigTargets.command(b,cmd);
       if (key.equals("pause") || key.equals("mine")) Mining.release(Accounts.current);
