@@ -144,6 +144,7 @@ public class Y {
     dark = !dark;
     if (!dark) {
       Alt.pending = null;
+      Bedrock.stopAll();
       Accounts.suspendTools();
     }
   }

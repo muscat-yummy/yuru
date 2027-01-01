@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "yuru",
-  "version": "0.8.4",
+  "version": "0.8.5-beta.1",
   "name": "Yuru Client",
   "environment": "client",
   "mixins": [

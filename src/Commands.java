@@ -105,6 +105,8 @@ public final class Commands {
           if (cmd.equals("bot")) choices.add("all ");
           if (cmd.equals("join")) choices.addAll(Accounts.saved());
           else {
+            if(cmd.equals("chat") || cmd.equals("leave"))
+              for(var be:Bedrock.connections.values())if(be.ready || cmd.equals("leave"))choices.add(be.user+suffix);
             for (String n : Alt.peers.keySet())
               if (!n.equalsIgnoreCase(Accounts.hostName()) || cmd.equals("change"))
                 choices.add(n + suffix);

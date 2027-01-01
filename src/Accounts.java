@@ -222,6 +222,7 @@ public final class Accounts {
   }
 
   static void open(String user) throws Exception {
+    if(Bedrock.saved(user)){Bedrock.join(user);return;}
     if ("ms".equals(cfg.getProperty("alt." + user))) {
       Microsoft.join(user);
       return;
@@ -448,6 +449,7 @@ public final class Accounts {
   public static void shutdown() {
     if (root == null || closing || Thread.currentThread() != owner) return;
     closing = true;
+    Bedrock.stopAll();
     Mining.reset();
     try {
       if (active != root) {
@@ -540,6 +542,9 @@ public final class Accounts {
   static boolean command(String action, String args) throws Exception {
     String[] a = args.strip().split("\\s+", 2);
     String user = a[0];
+    var be=Bedrock.connections.get(user);
+    if(be!=null && action.equals("*leave")){be.stop("退出");return true;}
+    if(be!=null && (action.equals("*change") || action.equals("*bot"))){Alt.report("Bedrock は参加とチャットに対応");return true;}
     if (action.equals("*alts")) {
       var allNames = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
       allNames.addAll(saved());
@@ -552,7 +557,7 @@ public final class Accounts {
               : String.join(
                   "  ",
                   allNames.stream()
-                      .map(n -> n + (slots.containsKey(n) && slots.get(n).ready() ? " (参加中)" : ""))
+                      .map(n -> n + ((slots.containsKey(n) && slots.get(n).ready() || Bedrock.connections.containsKey(n) && Bedrock.connections.get(n).ready) ? " (参加中)" : ""))
                       .toList()));
       return true;
     }
@@ -599,7 +604,8 @@ public final class Accounts {
   static boolean chat(String input) {
     String[] a = input.strip().split("\\s+", 2);
     Slot s = slots.get(a[0]);
-    if (!dark || s == null || s == root || !s.ready()) {
+    var be=Bedrock.connections.get(a[0]);
+    if (!dark || (be==null ? s == null || s == root || !s.ready() : !be.ready)) {
       Alt.report("接続中のサブを選択してください");
       return false;
     }
@@ -611,6 +617,7 @@ public final class Accounts {
       Alt.report("名前の後に通常のチャット本文を入力してください");
       return false;
     }
+    if(be!=null)return be.chat(a[1]);
     try {
       scope(
           s,

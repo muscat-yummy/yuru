@@ -48,6 +48,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Verify embedded Bedrock client on loopback with Java 17
+        run: |
+          unzip -p Yuru-*-1.20.4.jar assets/yuru/bedrock.bin > build/bedrock.jar
+          timeout 45 java -cp build/bedrock.jar ci/BedrockLoop.java
       - name: Verify transformed Baritone class with Fabric and Java 17
         run: python ci/verify_mine.py
       - uses: actions/upload-artifact@v4

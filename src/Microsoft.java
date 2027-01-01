@@ -53,11 +53,14 @@ final class Microsoft {
   }
 
   static boolean persist(String name, JavaAuthManager manager) {
-    if (!WINDOWS) return false;
+    if (!WINDOWS || !seal(vault(name),JavaAuthManager.toJson(manager).toString()))return false;
+    retry.remove(name);return true;
+  }
+  static boolean seal(Path dest,String json){
+    if(!WINDOWS)return false;
     try {
-      Path dest = vault(name);
       Files.createDirectories(dest.getParent());
-      byte[] raw = JavaAuthManager.toJson(manager).toString().getBytes(StandardCharsets.UTF_8);
+      byte[] raw = json.getBytes(StandardCharsets.UTF_8);
       byte[] sealed;
       try {
         sealed = Crypt32Util.cryptProtectData(raw);
@@ -71,7 +74,6 @@ final class Microsoft {
       } finally {
         Files.deleteIfExists(temp);
       }
-      retry.remove(name);
       return true;
     } catch (Exception | LinkageError ex) {
       return false;
@@ -79,13 +81,14 @@ final class Microsoft {
   }
 
   static JavaAuthManager restore(String name) throws Exception {
+    return JavaAuthManager.fromJson(MinecraftAuth.createHttpClient(),unseal(vault(name)));
+  }
+  static yuru.internal.gson.JsonObject unseal(Path file)throws Exception{
     if (!WINDOWS) throw new IllegalStateException();
-    byte[] raw = Crypt32Util.cryptUnprotectData(Files.readAllBytes(vault(name)));
+    byte[] raw = Crypt32Util.cryptUnprotectData(Files.readAllBytes(file));
     try {
-      return JavaAuthManager.fromJson(
-          MinecraftAuth.createHttpClient(),
-          yuru.internal.gson.JsonParser.parseString(new String(raw, StandardCharsets.UTF_8))
-              .getAsJsonObject());
+      return yuru.internal.gson.JsonParser.parseString(new String(raw, StandardCharsets.UTF_8))
+              .getAsJsonObject();
     } finally {
       Arrays.fill(raw, (byte) 0);
     }
@@ -133,7 +136,8 @@ final class Microsoft {
     message = "認証を中断";
   }
 
-  static void start() {
+  static void start(){start(false);}
+  static void start(boolean bedrock) {
     if (busy) return;
     busy = true;
     int id = ++generation;
@@ -153,6 +157,11 @@ final class Microsoft {
                                   message = "ブラウザでログイン";
                                   browse();
                                 });
+                if(bedrock){
+                  phase="Bedrock / Xbox";
+                  Bedrock.login(display,id);
+                  return;
+                }
                 var manager =
                     JavaAuthManager.create(MinecraftAuth.createHttpClient())
                         .login(DeviceCodeMsaAuthService::new, display);
@@ -176,6 +185,9 @@ final class Microsoft {
                           if (name.equalsIgnoreCase(Accounts.hostName())) {
                             message = "本体と別の名前を指定";
                             return;
+                          }
+                          if(Accounts.saved().stream().anyMatch(old->old.equalsIgnoreCase(name) && Bedrock.saved(old))){
+                            message="同名の Bedrock サブが登録済み";return;
                           }
                           for (String old : Accounts.saved())
                             if (old.equalsIgnoreCase(name)) cfg.remove("alt." + old);

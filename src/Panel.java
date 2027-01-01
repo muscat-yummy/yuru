@@ -1157,6 +1157,7 @@ public class Panel extends Screen {
   String placeholder() {
     return switch (altView) {
       case 2 -> chosen + " から送るメッセージ";
+      case 3 -> "例  play.example.com:19132";
       default -> "サブの名前";
     };
   }
@@ -1165,6 +1166,7 @@ public class Panel extends Screen {
     altView = i;
     input();
 
+    if(i==3)field.setText(Bedrock.address());
     if (i == 2) {
       field.setMaxLength(256);
       field.setFocused(true);
@@ -1567,19 +1569,24 @@ public class Panel extends Screen {
       String name = users.get(i);
       int y = 116 + (int) Math.round((i - shown) * 44);
       var slot = Accounts.slots.get(name);
-      boolean external = slot == null && Alt.linked() && Alt.peers.containsKey(name);
-      boolean online = slot != null ? slot.ready() : external && !Alt.peers.get(name).isBlank();
+      boolean bedrock=Bedrock.saved(name);
+      var be=Bedrock.connections.get(name);
+      boolean external = !bedrock && slot == null && Alt.linked() && Alt.peers.containsKey(name);
+      boolean online = bedrock ? be!=null && be.ready : slot != null ? slot.ready() : external && !Alt.peers.get(name).isBlank();
       boolean ms = "ms".equals(cfg.getProperty("alt." + name));
       round(
           x, y, w - 7, 40, 5, chosen.equals(name) ? mix(card, accent, .18) : mix(card, raised, .4));
       title(name, x + 8, y + 6, 1);
       text(
-          (ms ? "Microsoft  " : "") + (online ? "参加中" : slot != null ? "接続中" : "未参加"),
+          (bedrock?"Bedrock  ":ms ? "Microsoft  " : "") + (online ? "参加中" : slot != null || be!=null ? "接続中" : "未参加"),
           x + 8,
           y + 23,
           online ? accent : muted);
       int u = x + w - 156;
-      if (external) {
+      if(bedrock && be!=null){
+        if(be.ready)action("チャット",u+19,y+8,66,true,()->{chosen=name;view(2);});
+        action(be.ready?"退出":"中止",u+90,y+8,53,false,()->be.stop("退出"));
+      }else if (external) {
         action(
             online ? "操作" : "本体と同じサーバーへ",
             u + 5,
@@ -1602,12 +1609,14 @@ public class Panel extends Screen {
         action("退出", u + 104, y + 8, 39, false, () -> run("*leave " + name));
       } else if (slot == null) {
         action(
-            ms && !Microsoft.available(name) ? "再認証" : "参加",
+            (bedrock?!Bedrock.available(name):ms && !Microsoft.available(name)) ? "再認証" : "参加",
             u + 19,
             y + 8,
             66,
             true,
             () -> {
+              if(bedrock && !Bedrock.available(name)){view(3);Microsoft.start(true);return;}
+              if(bedrock && Bedrock.address().isBlank()){view(3);note("Bedrock の接続先を保存");return;}
               if (ms && !Microsoft.available(name)) {
                 Microsoft.start();
                 view(1);
@@ -1630,7 +1639,7 @@ public class Panel extends Screen {
               }
               removeName = "";
               cfg.remove("alt." + name);
-              Microsoft.forget(name);
+              if(bedrock)Bedrock.forget(name);else Microsoft.forget(name);
               save();
             });
       }
@@ -1652,8 +1661,10 @@ public class Panel extends Screen {
           });
       text("通常のチャットをサーバーに送信", r, 193, muted);
     } else {
-      button("オフライン", r, 106, b / 2 - 2, altView == 0, () -> view(0));
-      button("Microsoft", r + b / 2 + 2, 106, b / 2 - 2, altView == 1, () -> view(1));
+      int tab=(b-8)/3;
+      button("オフライン",r,106,tab,altView==0,()->view(0));
+      button("Microsoft",r+tab+4,106,tab,altView==1,()->view(1));
+      button("Bedrock",r+2*tab+8,106,tab,altView==3,()->view(3));
       if (altView == 0) {
         drawField(r, 139, b);
         action(
@@ -1686,7 +1697,7 @@ public class Panel extends Screen {
         boolean pending = Microsoft.busy;
         text(fit(Microsoft.message, b), r, 144, ink);
         if (!pending) {
-          action("Microsoft でログイン", r, 164, b, true, Microsoft::start);
+          action(altView==3?"Bedrock でログイン":"Microsoft でログイン",r,164,b,true,()->Microsoft.start(altView==3));
           text("認証後に名前を保存。参加は左の一覧から", r, 202, muted);
           text("Windows ではログインを暗号化して保存", r, 220, muted);
         } else {
@@ -1697,6 +1708,14 @@ public class Panel extends Screen {
           action("キャンセル", r, 202, b, false, Microsoft::cancel);
         }
       }
+    }
+    if(altView==3){
+      panel(right,262,rw,126,"Bedrock 接続先");
+      drawField(r,299,b-56);
+      action("保存",r+b-50,299,50,true,()->Bedrock.saveAddress(field.getText().strip()));
+      text("26.50  /  RakNet  /  UDP",r,335,ink);
+      text("参加・チャット対応。操作切替は対象外",r,356,muted);
+      return;
     }
     panel(right, 262, rw, 126, "接続オプション");
     text("別ウィンドウの Yuru と連携", r, 299, ink);
@@ -2287,14 +2306,14 @@ public class Panel extends Screen {
     logo(x + 3, 90, 56);
     title("Yuru Client", x + 76, 96, 1.72f);
     text("Minecraft Java Edition   /   Fabric", x + 76, 126, muted);
-    pill("v0.8.4", right + rw - 92, 94, 74);
+    pill("v0.8.5-beta.1", right + rw - 92, 94, 74);
     action(
         "バージョンをコピー",
         right + rw - 137,
         123,
         120,
         false,
-        () -> copy("Yuru Client 0.8.4 / Fabric 1.20.4"));
+        () -> copy("Yuru Client 0.8.5-beta.1 / Fabric 1.20.4"));
     panel(left, 174, lw, 210, "コマンドガイド");
     text("クリックでコピー", left + lw - 94, 190, muted);
     String[] cmds = {
