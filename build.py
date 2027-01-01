@@ -47,6 +47,8 @@ def remap(src, dst, mapping, before, after, *cp):
     java("tiny", src, dst, deps / (mapping + ".tiny"), before, after, *cp)
 
 
+wire = Path("bedrock/target/wire.jar")
+subprocess.run(["mvn", "-B", "-q", "-f", "bedrock/pom.xml", "clean", "package"], check=True)
 auth = Path("auth/target/auth-libs.jar")
 subprocess.run([shutil.which("mvn") or "mvn", "-B", "-q", "-f", "auth/pom.xml", "clean", "package"], check=True)
 with ThreadPoolExecutor(6) as pool:
@@ -85,6 +87,7 @@ with zipfile.ZipFile(deps / "client.jar") as client:
 assert "minecraft:diamond" in drops["diamond_ore"] and "minecraft:oak_log" in drops["oak_log"]
 with zipfile.ZipFile("build/dev.jar", "w") as z:
     z.writestr("assets/yuru/drops.json", json.dumps(drops), compress_type=zipfile.ZIP_DEFLATED)
+    z.write(wire, "assets/yuru/bedrock.bin")
     with zipfile.ZipFile(auth) as libs:
         for member in libs.namelist():
             if member.endswith("/") or member == "META-INF/MANIFEST.MF":
