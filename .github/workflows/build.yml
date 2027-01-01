@@ -61,24 +61,3 @@ jobs:
             Yuru-*-1.20.4.jar
             checksums.txt
           if-no-files-found: error
-
-  preview:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/bedrock-alt' && github.event.before == '9e6c3462b4c0ef1a63664c977d0da3b914c23eaf'
-    needs: build
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: Yuru-Client-Fabric-1.20.4
-      - env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          jar=Yuru-0.8.5-beta.2-1.20.4.jar
-          sha256sum "$jar" | cmp - checksums.txt
-          gh release create v0.8.5-beta.2 "$jar" checksums.txt --target "$GITHUB_SHA" --prerelease --title 'Yuru 0.8.5-beta.2 · Bedrock controls' --notes 'Fabric 1.20.4。Geyser 同期中のサブで F8、整列、ダンス、戦闘、採掘を試せます。本体が読み込んだ範囲のみ。実サーバー未検証。'
-          gh release download v0.8.5-beta.2 -p "$jar" -D verify
-          cmp "$jar" "verify/$jar"
